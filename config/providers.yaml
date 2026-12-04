@@ -1,0 +1,60 @@
+# Provedores do Gerador de Vídeo Dark.
+# Taxas e limites: valores de referência verificados em 2026-12-04 a partir de
+# resumos de terceiros da documentação oficial. CONFERIR a fonte antes de rodar:
+#   ElevenLabs: elevenlabs.io/pricing
+#   Google Cloud TTS / Imagen / Veo: cloud.google.com (preços por uso)
+# Nada aqui é preço garantido. Nunca fixe taxa no código: leia deste arquivo.
+
+elevenlabs:
+  verified_at: "2026-12-04"
+  stale_after_days: 90
+  endpoint: "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+  auth_header: "xi-api-key"
+  # Limite DESTE PROJETO por chunk (margem segura abaixo do limite da API).
+  max_chars_per_chunk: 2500
+  # Limites por requisição reportados por modelo (conferir na doc oficial).
+  char_limits_per_request:
+    eleven_multilingual_v2: 10000
+    eleven_multilingual_v4: 10000
+    eleven_flash_v2_5: 40000
+    eleven_v3: 5000
+    eleven_v4_turbo: 40000
+  # Taxas reportadas (USD por 1.000 caracteres) — conferir antes de rodar.
+  rates_per_1000_chars_usd:
+    eleven_multilingual_v2: 0.08
+    eleven_multilingual_v4: 0.08
+    eleven_v3: 0.08
+    eleven_flash_v2_5: 0.04
+    eleven_v4_turbo: 0.04
+  # Referências de ritmo e plano gratuito (reportadas — conferir na fonte).
+  chars_per_minute_speech: 1000
+  free_tier_chars_per_month: 10000
+  defaults:
+    model_id: "eleven_multilingual_v2"
+    language: "pt-BR"
+    voice_settings:
+      stability: 0.5
+      similarity_boost: 0.75
+      style: 0.0
+      use_speaker_boost: true
+      # speed: só é enviado para o modelo eleven_v3 (v3 ignora os 3 campos acima).
+      speed: 1.0
+
+google_tts:
+  verified_at: "2026-12-04"
+  role: "fallback de narração (stub — ver providers/google_tts.py)"
+  note: "Confirmar a tabela do Google Cloud TTS antes de qualquer uso real."
+
+image:
+  provider_style: "Google Imagen (stub — ver providers/image.py)"
+  license_rule: "Domínio público (Wikimedia Commons) ou original; nunca TV ou terceiros."
+
+video:
+  provider_style: "Google Veo / Flow (stub — ver providers/video.py)"
+  license_rule: "Só clipe original do canal ou imagem licenciada animada."
+
+youtube:
+  loudness_target_lufs: -14
+  export_long: "1920x1080"
+  export_shorts: "1080x1920"
+  chapters_every_seconds: 60

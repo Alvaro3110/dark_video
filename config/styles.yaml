@@ -1,0 +1,53 @@
+# Presets de estilo do Gerador de Vídeo Dark (v0.1.2).
+# Todos funcionam só com Antigravity — nenhuma dependência de
+# Claude, ChatGPT ou Higgsfield. O estilo é escolhido com --style
+# (padrão: documentary-illustrated) e validado pelo CLI.
+# Ver specs/STYLES.md.
+
+documentary-illustrated:
+  description: "Estilo do vídeo de referência (Fraga/Soros): ilustração sóbria, mapas e linhas do tempo, narração calma."
+  palette: "azul-petróleo, bege, branco; texto branco sobre faixa escura"
+  typography: "serifada para títulos, sem serifa para texto na tela"
+  visual_mix:
+    stills: 0.7
+    code-animation: 0.2
+    veo: 0.1
+  music_mood: "piano original, discreto"
+  narration_pace: "calma, ~150 palavras/min"
+  image_prompt_prefix: "Documentário educativo, estilo sóbrio e cinematográfico, paleta azul-petróleo e bege."
+
+news-explainer:
+  description: "Explicador de notícia: ritmo mais rápido, texto na tela e gráficos com fonte."
+  palette: "fundo escuro, amarelo e branco para destaques"
+  typography: "sem serifa, títulos grandes"
+  visual_mix:
+    stills: 0.4
+    code-animation: 0.4
+    veo: 0.2
+  music_mood: "eletrônica leve, discreta"
+  narration_pace: "direta, ~170 palavras/min"
+  image_prompt_prefix: "Explicador de notícia, grafismo limpo, fundo escuro com destaques em amarelo."
+
+motion-graphics-heavy:
+  description: "Motion graphics em primeiro plano: contadores, linhas do tempo e mapas animados por código."
+  palette: "fundo escuro, ciano e amarelo para os gráficos"
+  typography: "sem serifa, números grandes"
+  visual_mix:
+    stills: 0.3
+    code-animation: 0.6
+    veo: 0.1
+  music_mood: "batida leve, sem letra"
+  narration_pace: "energética, ~160 palavras/min"
+  image_prompt_prefix: "Motion graphics, grafismo animado por código, fundo escuro com ciano e amarelo."
+
+minimal-text:
+  description: "Mínimo de texto na tela: imagem e narração carregam o vídeo."
+  palette: "tons neutros, pouquíssimo texto"
+  typography: "sem serifa, só para datas e nomes"
+  visual_mix:
+    stills: 0.8
+    code-animation: 0.1
+    veo: 0.1
+  music_mood: "ambiente, quase inaudível"
+  narration_pace: "pausada, ~140 palavras/min"
+  image_prompt_prefix: "Documentário minimalista, imagem limpa, quase sem texto na tela."

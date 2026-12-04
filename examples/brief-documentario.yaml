@@ -1,0 +1,53 @@
+# Brief do documentário de exemplo (Fraga/Soros/baht 1997).
+# Fonte: dark-script-engine examples/brief-pessoa-contra-sistema.yaml.
+# Este brief DESCREVE o vídeo; o prompt pack é o artefato que entra no pipeline.
+niche: financas
+audience: "adultos 25-45 curiosos por história e finanças"
+video_type: long
+topic: "Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997"
+thesis: "Um fundo pode amplificar uma crise cambial, mas não derruba sozinho um país: os fundamentos decidem, o especulador acelera"
+insights:
+  - "O câmbio fixo da Tailândia transformou uma fragilidade bancária numa crise cambial — as crises gêmeas andam juntas"
+  - "A aposta contra uma moeda é, na prática, vender o que não se tem para recomprar mais barato — e o mecanismo é simples de entender"
+  - "A acusação contra Soros esconde a pergunta certa: os fundamentos já estavam fracos antes da aposta"
+  - "A ironia final é estrutural: quem apostou contra uma moeda depois passou a defender uma, no Banco Central"
+sources:
+  - id: s1
+    author: "Kaminsky & Reinhart"
+    date: "1999"
+    reference: "The Twin Crises: The Causes of Banking and Balance-of-Payments Problems (American Economic Review, 1999)"
+    tier: academic
+  - id: s2
+    author: "Corsetti, Pesenti & Roubini"
+    date: "2004"
+    reference: "Does One Soros Make a Difference? (Review of Economic Studies, 2004)"
+    tier: academic
+  - id: s3
+    author: "Bank of Thailand"
+    date: "1997"
+    reference: "Bank of Thailand — registros e comunicados oficiais sobre o câmbio do baht"
+    tier: official
+  - id: s4
+    author: "Sebastian Mallaby"
+    date: "2010"
+    reference: "More Money Than God (livro)"
+    tier: book
+  - id: s5
+    author: "Armínio Fraga"
+    date: "2011"
+    reference: "Capítulo de Fraga em Outside the Curve 2 (livro)"
+    tier: book
+  - id: s6
+    author: "The Nation (Tailândia)"
+    date: "2001"
+    reference: "The Nation — cobertura tailandesa da época"
+    tier: press
+duration_min: 12
+sensitive_topic: true
+structure: pessoa-contra-sistema
+disclaimer: "Este vídeo é educacional e não é recomendação de investimento. Consulte um profissional certificado antes de decidir."
+assets:
+  - name: "fotos-arquivo-tailândia-1997"
+    license: "dominio-publico"
+  - name: "trilha-piano-original"
+    license: "original"

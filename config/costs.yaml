@@ -1,0 +1,46 @@
+# Custos do Gerador de Vídeo Dark — taxas, orçamento e câmbio.
+# ÚNICO lugar onde preços vivem. Nunca fixe taxa no código: leia daqui.
+# Taxas verificadas em 2026-12-04 a partir de resumos de terceiros da
+# documentação oficial. CONFERIR a fonte antes de rodar:
+#   ElevenLabs: elevenlabs.io/pricing
+#   Google Cloud TTS / Imagen / Veo: cloud.google.com (preços por uso)
+# Nada aqui é preço garantido. Se a taxa tiver mais de 90 dias, o CLI avisa.
+
+# Orçamento (guardrail V17): uma execução real (não dry-run) com custo
+# estimado acima deste valor exige --approve e imprime a estimativa antes.
+# O usuário pode mudar o valor aqui; o default é conservador.
+budget_usd: 5.00
+
+# Câmbio de referência para o cost-report em BRL. Taxa de referência —
+# conferir antes de gastar. Não é cotação ao vivo.
+fx_usd_brl: 5.40
+fx_rate_date: "2026-12-04"
+
+# Onde o ledger vive (relativo à raiz do projeto).
+ledger_path: "out/cost-ledger.jsonl"
+
+# Taxas de narração ElevenLabs (USD por 1.000 caracteres).
+# Divergência registrada em 2026-12-04: fontes mais antigas reportam
+# US$ 0,10 (Multilingual) e US$ 0,05 (Flash). Não resolvemos inventando:
+# usamos 0,08 / 0,04 e mantemos este aviso até conferir a fonte oficial.
+elevenlabs:
+  verified_at: "2026-12-04"
+  stale_after_days: 90
+  rates_per_1000_chars_usd:
+    eleven_multilingual_v2: 0.08
+    eleven_multilingual_v4: 0.08
+    eleven_v3: 0.08
+    eleven_flash_v2_5: 0.04
+    eleven_v4_turbo: 0.04
+  source: "elevenlabs.io/pricing"
+
+# Imagem e vídeo: sem preço verificado neste projeto. O ledger registra
+# a quantidade com price_unverified=true e total 0 — nunca inventa preço.
+image:
+  verified_at: null
+  price_unverified: true
+  source: "cloud.google.com (Imagen) — conferir antes de gastar"
+video:
+  verified_at: null
+  price_unverified: true
+  source: "cloud.google.com (Veo) — conferir antes de gastar"

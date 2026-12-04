@@ -1,0 +1,162 @@
+# CHANGELOG — Gerador de Vídeo Dark
+
+## v0.1.3 — 2026-12-04 — Slides → vídeo, custos e painel web
+
+- Inspiração (método, não dados): post de Pedro Burgos (LinkedIn,
+  2026-10-07) — humano escreve o roteiro, um agente coleta e verifica
+  os dados, outro constrói o vídeo, ElevenLabs narra. Sem cópia de
+  transcrição, sem dado eleitoral, sem posição política.
+- **Slide-to-video:** estágio `stages/slides.py` + CLI `slides`
+  (`.pptx` via python-pptx, pasta de imagens PNG/JPG ou PDF via
+  `pdftoppm`); 1 slide = 1 cena, narração das notas do apresentador
+  (sem notas, texto do slide — nunca inventa número), duração por
+  palavras (~150/min), Ken Burns, transições, legendas SRT,
+  enquadramento com pad (nunca corta texto, 16:9 e 9:16). Spec
+  `specs/SLIDES.md`, template `templates/slide-deck.md`, exemplo real
+  `examples/slides-exemplo/por-que-o-ceu-e-azul.pptx` (3 slides).
+- **Custos ("quanto gastou"):** ledger `out/cost-ledger.jsonl` (toda
+  execução registra; dry-run nunca soma como gasto; preço não
+  verificado entra com total 0, nunca inventado); taxas só em
+  `config/costs.yaml` (com `verified_at`, aviso após 90 dias);
+  CLI `cost-report [--format md|json] [--currency USD|BRL]` + relatório
+  `out/cost-report.md`; **guardrail V17** (execução real acima de
+  `budget_usd`, default US$ 5,00, exige `--approve`). `docs/COSTS.md`
+  reescrito. Mesmo formato de ledger do motor de roteiro v0.3.0.
+- **Prompt pack v2.1:** ingestão aceita 2.0 e 2.1; `data_cards` +
+  `chart_prompts` do motor v0.3.0 viram cena de gráfico
+  (`code-animation`, V16) na cena "Os números", com fonte na tela.
+  Spec `specs/API_CONTRACT.md` atualizada.
+- **Painel web:** uma tela com 6 páginas (Dashboard, Roteiro, Vídeo,
+  Slides, Custos, Biblioteca) em `web/` + `serve.py` (stdlib, sem
+  framework): `python -m dark_video_generator.serve` abre
+  http://127.0.0.1:8000. Navegação lateral no computador, menu
+  compacto no celular; editor de brief com compliance Y01–Y16 por
+  item; storyboard em grade; checklists pré-render/pré-publicação;
+  gráfico de custos; biblioteca com arquivos para baixar. Spec
+  `specs/UI.md`. O painel chama o CLI/pipeline existente — não
+  reescreve o motor.
+- **Design do painel (reel de referência):** princípios do reel de
+  Maximiliano Carrau (@maxcarrau.ia, 2026-09-21) aplicados
+  manualmente — paleta sóbria dark, hierarquia tipográfica, espaçamento
+  generoso, uma hierarquia própria por página, estados claros. As
+  skills "impeccable"/"taste" e o Figma MCP + Playwright **não estavam
+  disponíveis** neste ambiente (registrado em `specs/UI.md` §7).
+- **shadcn no painel:** MCP do shadcn rodou de fato via sonda stdio
+  (`npx -y shadcn@latest mcp`, v1.0.0) + CLI `view` no registry
+  `new-york-v4`; `.mcp.json`, `.vscode/mcp.json` e `components.json`
+  na raiz; componentes (button, card, badge, input, table, tabs,
+  dialog, sidebar) **adaptados** à stack HTML/CSS/JS pura via
+  `data-slot` em `web/styles.css`/`web/index.html`/`web/app.js` (sem
+  React/Tailwind). Mapa em `web/components/ui/README.md`, detalhe em
+  `specs/UI.md` §8. Resultado do Vídeo agora em abas (Storyboard /
+  Capítulos / Legendas / Publicação) e Gerar pede confirmação num
+  dialog com custo estimado e orçamento.
+- Testes: `tests/test_slides.py` (11), `tests/test_costs.py` (10),
+  `tests/test_prompt_pack_v21.py` (4), `tests/test_serve.py` (8,
+  incluindo `test_shadcn_slots_and_configs`). Total: **94 testes
+  passando**.
+- **Teste visual do painel (2026-12-04):** prints Chromium headless
+  (Playwright) 1280×900 e 390×844 nas 6 páginas + abas do Vídeo +
+  dialog + menu do celular; corrigido: rótulo do gasto real no
+  Dashboard, grade de Custos em 2 colunas, botão de upload com o tema.
+  Detalhe em `specs/UI.md` §7 e `docs/RUNBOOK.md`.
+- Smokes (2026-12-04): `slides` no deck de exemplo → 3 cenas, 49 s,
+  587 caracteres, US$ 0,05 estimado; `plan --style
+  documentary-illustrated` no pack Fraga/Soros (v2.0) → 7 cenas,
+  US$ 0,36; `plan` no pack analítico v2.1 → 5 cenas, US$ 0,23, cena
+  de gráfico como code-animation; `cost-report --currency BRL` →
+  US$ 0,00 gasto real + US$ 0,69 estimado em dry-run (6 execuções);
+  painel `/health` ok, `/api/plan` e `/api/brief` respondendo.
+
+## v0.1.2 — 2026-12-04 — Antigravity 2.0: seleção, skill, triggers, B-roll, código, estilos
+
+- Pesquisa em `docs/RESEARCH.md` §6: 3 vídeos de referência —
+  "Antigravity 2.0 EDIT my Entire YouTube Video" (AndyNoCode),
+  "Forget CLAUDE… This AI Creates Any VIDEO STYLE (FOR FREE)"
+  (Investelab / Ultimato AI) e "Building Real-Time Animation with
+  Gemini 4 Argon" (Google Antigravity) — técnica e fluxo apenas,
+  sem copiar narração, imagem ou música.
+- **Seleção de história (etapa 0):** `stages/story_selection.py` +
+  comando `story-select` — tabela JSON humana com views reais,
+  ranking por views/dia, exige ≥ 3 vídeos; view count nunca é
+  inventado. Exemplo em `examples/story-selection-exemplo.json`.
+- **Skill de transcrições:** `specs/TRANSCRIPT_SKILL.md`,
+  `stages/transcript_skill.py`, template
+  `templates/skill-transcript-study.md` — 6 observações agregadas,
+  validação do roteiro contra a skill; nenhum texto de transcrição
+  é copiado.
+- **Motion graphics por gatilho:** `stages/motion_graphics.py` —
+  palavra da narração dispara um gráfico nomeado (máx. 2 por cena);
+  gatilho sem ocorrência é erro. Template `templates/motion-graphics.md`.
+- **B-roll verificado (V15):** `stages/broll.py` — nenhum clipe entra
+  na montagem sem verificação registrada no timestamp (o que está na
+  tela, se combina com a narração, fonte/licença).
+- **Animação por código (V16):** `specs/CODE_VISUALS.md`,
+  `stages/code_visuals.py`, template `templates/code-animation.md` —
+  3 padrões (contador, linha do tempo, mapa) como HTML autocontido e
+  offline; HTML com asset externo é reprovado.
+- **Presets de estilo:** `config/styles.yaml` + `specs/STYLES.md` —
+  4 presets (documentary-illustrated, news-explainer,
+  motion-graphics-heavy, minimal-text), escolhidos com `--style`;
+  nenhum passo depende de Claude, ChatGPT ou Higgsfield.
+- **Pré-visualização final:** o plano de montagem termina assistindo
+  à abertura (0–30 s) e conferindo se os cortes acompanham a narração
+  antes de considerar a exportação 1080p concluída.
+- **Guardrails novos:** V15 (B-roll verificado) e V16 (código
+  autocontido/offline). Referências V01–V14 atualizadas para V01–V16
+  em HARNESS, prompts, subagents, specs e README. Checklist de
+  publicação agora V01–V16 (16 itens); `audit` agora 7/7.
+- Exemplo: storyboard com gatilhos e cena `code-animation`
+  (`animacao-cena-04.html` no plano); `out/primeiro-video/`
+  regenerado (11 artefatos, audit 7/7).
+- Harness anotado (`.antigravity/HARNESS.md` §10, só ponteiros).
+  AGENTS.md, GEMINI.md e rules.md continuam curtos.
+- Testes: **61 passed** (`python -m pytest -q`, venv do projeto).
+
+## v0.1.1 — 2026-12-04 — Pesquisa de produção + primeiro vídeo
+
+- Pesquisa em `docs/RESEARCH.md`: ElevenLabs (preço, modelos v2/v3/v4,
+  voice settings, chunking), Veo 3.1/Flow (clipe máx. 8 s; Fast/Quality
+  para sair do Flow em 05/12/2026), stills-first + Ken Burns, ffmpeg
+  (zoompan, loudnorm duas passadas -14 LUFS, ducking) e checklist de
+  publicação no YouTube — com fonte, data e o que ficou sem verificar.
+- Guia de produção em `docs/PRODUCTION_GUIDE.md` (brief → roteiro →
+  plano → narração → visuais → ffmpeg → revisão → upload) e ficha do
+  primeiro vídeo em `docs/PRIMEIRO_VIDEO.md` (pack em
+  `out/primeiro-video/`, 10 artefatos, audit 6/6, custo US$ 0,36).
+- **Correção 1 — ffmetadata:** fim de cada capítulo agora é o início
+  do próximo (antes: início+60 s, que sobrepunha capítulos com menos
+  de 60 s entre si); último capítulo termina na duração total das
+  cenas. Teste em `tests/test_assembly.py`.
+- **Correção 2 — ElevenLabs v3:** o payload agora envia só `stability`
+  + `speed` para `eleven_v3` (o v3 ignora `similarity_boost`, `style`
+  e `use_speaker_boost`); nova variável `ELEVENLABS_SPEED` (padrão 1,0)
+  no `.env.example` e em `config/providers.yaml`. Teste em
+  `tests/test_elevenlabs_config.py`.
+- **Guardrails novos:** V13 (stills-first; Veo só 1–2 planos de até
+  8 s) e V14 (estilo visual travado com prévia de 3–5 imagens aprovada).
+  Referências V01–V12 atualizadas para V01–V14 em HARNESS, prompts,
+  subagents e specs.
+- **Lacuna honesta documentada:** não há comando `narrate` no CLI em
+  v0.1.1 (o áudio real sai pelo provedor em Python ou pelo Dashboard);
+  a narração do pack de exemplo é condensada (~4,5 min de fala para
+  12 min de vídeo) — re-temporizar pelas durações reais do áudio antes
+  de montar. Ver `docs/PRIMEIRO_VIDEO.md` §2.
+- Harness anotado (`.antigravity/HARNESS.md` §9, só ponteiros — sem
+  duplicar o texto da pesquisa). AGENTS.md, GEMINI.md e rules.md
+  continuam curtos.
+- Testes: **37 passed** (`python -m pytest -q`, venv do projeto).
+
+## v0.1.0 — 2026-12-04
+
+- Primeira versão: pipeline completo em dry-run (ingest → storyboard → narration
+  → visuals → music → assembly → publish) a partir de prompt pack v2.0.
+- Narração ElevenLabs first-class: chunking por cena (máx. 2.500 caracteres),
+  custo estimado a partir de `config/providers.yaml`, fallback Google TTS (stub).
+- Plano de montagem ffmpeg (script + ffmetadata + SRT) e pacote de publicação
+  com checklist V01–V12.
+- Exemplo fim a fim: caso Fraga/Soros/baht 1997 (prompt pack, storyboard,
+  brief e script ffmpeg de exemplo).
+- Harness Antigravity (fases 0–6) com regra explícita: swarm só para fase ampla;
+  tarefa pequena resolve com agente único. `AGENTS.md`, `GEMINI.md` e
+  `.antigravity/rules.md` curtos, sem duplicação entre arquivos.

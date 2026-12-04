@@ -1,0 +1,19 @@
+# Exemplo de estilo — brief com preset (v0.1.2)
+# O estilo NÃO vive no prompt pack v2.0: ele é escolhido no CLI com --style.
+# Este arquivo documenta a escolha para o vídeo de exemplo.
+
+title: "Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997"
+video_type: long
+duration_min: 12
+aspect: "16:9"
+story_arc: pessoa-contra-sistema
+style: documentary-illustrated
+# Estilos válidos (config/styles.yaml): documentary-illustrated (padrão),
+# news-explainer, motion-graphics-heavy, minimal-text.
+
+# Comando para gerar o plano com este estilo:
+#   python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json \
+#     --out out/primeiro-video --style documentary-illustrated
+# Para o estilo mais carregado de motion graphics:
+#   python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json \
+#     --out /tmp/dvg-teste --style motion-graphics-heavy

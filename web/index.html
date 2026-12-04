@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel — Gerador de Vídeo Dark</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" id="menu-btn" data-slot="sidebar-trigger" aria-label="Abrir menu">☰</button>
+  <div class="brand"><span class="rec">●</span> Gerador de Vídeo Dark</div>
+  <span class="muted" id="health-badge">verificando…</span>
+</header>
+<div class="layout">
+  <aside data-slot="sidebar" id="sidebar">
+    <ul data-slot="sidebar-menu" id="main-nav">
+      <li data-slot="sidebar-menu-item"><a href="#/dashboard" data-page="dashboard" data-slot="sidebar-menu-button"><span class="nav-ico">📊</span>Dashboard</a></li>
+      <li data-slot="sidebar-menu-item"><a href="#/roteiro" data-page="roteiro" data-slot="sidebar-menu-button"><span class="nav-ico">✍️</span>Roteiro</a></li>
+      <li data-slot="sidebar-menu-item"><a href="#/video" data-page="video" data-slot="sidebar-menu-button"><span class="nav-ico">🎥</span>Vídeo</a></li>
+      <li data-slot="sidebar-menu-item"><a href="#/slides" data-page="slides" data-slot="sidebar-menu-button"><span class="nav-ico">🖼️</span>Slides</a></li>
+      <li data-slot="sidebar-menu-item"><a href="#/custos" data-page="custos" data-slot="sidebar-menu-button"><span class="nav-ico">💰</span>Custos</a></li>
+      <li data-slot="sidebar-menu-item"><a href="#/biblioteca" data-page="biblioteca" data-slot="sidebar-menu-button"><span class="nav-ico">📚</span>Biblioteca</a></li>
+    </ul>
+    <div data-slot="sidebar-footer">
+      <strong>Dry-run por padrão.</strong>
+      <p class="muted">Nada é gasto nem renderizado de verdade sem a sua
+      aprovação explícita. Planos são planos — a palavra "gerado" só aparece
+      depois de uma execução aprovada.</p>
+    </div>
+  </aside>
+
+  <main class="content">
+    <!-- ============ DASHBOARD ============ -->
+    <section class="page" id="page-dashboard">
+      <p class="kicker">Painel · Hoje</p>
+      <h1>Dashboard</h1>
+      <p class="page-lede">O que está pronto, o que está bloqueado e por quê — e o próximo passo.</p>
+      <div class="stat-strip" id="dash-cards"></div>
+      <div class="dash-panels">
+        <div class="panel">
+          <h2>Vídeos recentes</h2>
+          <div id="dash-recent"><p class="muted">Carregando…</p></div>
+        </div>
+        <div class="panel">
+          <h2>Bloqueados — e por quê</h2>
+          <div id="dash-blocked"><p class="muted">Carregando…</p></div>
+          <h2>Próximos passos</h2>
+          <ol id="dash-steps"></ol>
+        </div>
+      </div>
+      <h2>Atalhos</h2>
+      <div class="btn-row">
+        <button class="btn" data-slot="button" data-variant="default" data-goto="roteiro">Novo roteiro</button>
+        <button class="btn" data-slot="button" data-variant="outline" data-goto="video">Gerar vídeo</button>
+        <button class="btn" data-slot="button" data-variant="outline" data-goto="slides">Slides → vídeo</button>
+        <button class="btn" data-slot="button" data-variant="outline" data-goto="custos">Ver custos</button>
+      </div>
+    </section>
+
+    <!-- ============ ROTEIRO ============ -->
+    <section class="page" id="page-roteiro">
+      <p class="kicker">Motor de roteiro · Y01–Y16</p>
+      <h1>Roteiro</h1>
+      <p class="page-lede">Escreva o brief, gere o roteiro e confira a compliance item por item.</p>
+      <div class="split">
+        <div>
+          <form id="brief-form">
+            <label>Nicho
+              <span class="help">O tema do canal. Nicho sensível exige fontes e revisão.</span>
+              <select data-slot="input" name="niche" id="brief-niche"></select>
+            </label>
+            <label>Tema do vídeo
+              <span class="help">Uma frase: sobre o que é o vídeo.</span>
+              <input data-slot="input" name="topic" id="brief-topic" required maxlength="200" placeholder="Ex.: Quanto custa narrar um vídeo dark">
+            </label>
+            <label>Tese
+              <span class="help">A ideia que o vídeo defende — diferente do tema genérico.</span>
+              <textarea data-slot="input" name="thesis" id="brief-thesis" required maxlength="500" placeholder="Ex.: O custo da narração não decide se o vídeo vale a pena…"></textarea>
+            </label>
+            <label>Insights (um por linha, ao menos 3)
+              <span class="help">As 3+ ideias originais do roteiro. Sem elas, o motor reprova.</span>
+              <textarea data-slot="input" name="insights" id="brief-insights" required placeholder="Primeiro insight&#10;Segundo insight&#10;Terceiro insight"></textarea>
+            </label>
+            <label>Público
+              <input data-slot="input" name="audience" id="brief-audience" value="adultos curiosos" maxlength="120">
+            </label>
+            <div class="split">
+              <label>Duração (min)
+                <input data-slot="input" name="duration_min" id="brief-duration" type="number" min="1" max="30" value="10">
+              </label>
+              <label>Tipo
+                <select data-slot="input" name="video_type" id="brief-type">
+                  <option value="long">Longo</option>
+                  <option value="documentary">Documentário</option>
+                  <option value="shorts">Shorts (9:16)</option>
+                </select>
+              </label>
+            </div>
+            <label>Estrutura
+              <span class="help">O arco do roteiro. O motor rotaciona as estruturas entre vídeos.</span>
+              <select data-slot="input" name="structure" id="brief-structure"></select>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="brief-approve">
+              <span>Li e aprovo este roteiro (Y10). Sem isso, a exportação fica bloqueada — é o portão humano.</span>
+            </label>
+            <div class="btn-row">
+              <button class="btn" type="submit" id="brief-submit" data-slot="button" data-variant="default">Gerar roteiro</button>
+            </div>
+          </form>
+        </div>
+        <div class="compliance-rail">
+          <h2>Resultado</h2>
+          <div class="status" id="brief-status">Preencha o brief e clique em "Gerar roteiro". O resultado aparece aqui.</div>
+          <div id="brief-result"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ VÍDEO ============ -->
+    <section class="page" id="page-video">
+      <p class="kicker">Gerador · Dry-run por padrão</p>
+      <h1>Vídeo</h1>
+      <p class="page-lede">Do prompt pack ao plano: storyboard por cena, capítulos, legendas e pacote de publicação.</p>
+      <label>Prompt pack
+        <span class="help">Roteiro aprovado pelo motor (overall_passed=true). Packs reprovados são recusados (V01).</span>
+        <select data-slot="input" id="video-pack"></select>
+      </label>
+      <label>Estilo
+        <select data-slot="input" id="video-style">
+          <option value="documentary-illustrated">Documentário ilustrado</option>
+          <option value="news-explainer">Explicador jornalístico</option>
+          <option value="motion-graphics-heavy">Motion graphics</option>
+          <option value="minimal-text">Texto mínimo</option>
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="video-approve">
+        <span>Li o plano e aprovo a execução real (V09). Sem isso, só o planejamento em dry-run.</span>
+      </label>
+      <div class="btn-row">
+        <button class="btn" id="video-plan-btn" data-slot="button" data-variant="default">Planejar (dry-run)</button>
+        <button class="btn" id="video-audit-btn" data-slot="button" data-variant="outline">Auditar pack</button>
+        <button class="btn" id="video-generate-btn" data-slot="button" data-variant="default">Gerar (execução real)</button>
+      </div>
+      <div class="status" id="video-status">Escolha um pack e clique em "Planejar (dry-run)". Nada é gasto no planejamento.</div>
+      <div id="video-result"></div>
+    </section>
+
+    <!-- ============ SLIDES ============ -->
+    <section class="page" id="page-slides">
+      <p class="kicker">Slide-to-video · 1 slide = 1 cena</p>
+      <h1>Slides → vídeo</h1>
+      <p class="page-lede">Cada slide vira uma cena. A narração vem das notas do apresentador — nunca se inventa número que não esteja no slide.</p>
+      <label>Deck de exemplo
+        <select data-slot="input" id="slides-deck"></select>
+      </label>
+      <label>Ou envie um deck (.pptx)
+        <input data-slot="input" type="file" id="slides-file" accept=".pptx">
+      </label>
+      <label>Aspecto
+        <span class="help">9:16 usa letterbox (pad): o texto do slide nunca é cortado.</span>
+        <select data-slot="input" id="slides-aspect">
+          <option value="16:9">16:9 — vídeo longo</option>
+          <option value="9:16">9:16 — Shorts / celular</option>
+        </select>
+      </label>
+      <div class="btn-row">
+        <button class="btn" id="slides-btn" data-slot="button" data-variant="default">Criar plano do vídeo</button>
+      </div>
+      <div class="status" id="slides-status">Escolha um deck e clique em "Criar plano do vídeo". O plano é dry-run.</div>
+      <div id="slides-result"></div>
+    </section>
+
+    <!-- ============ CUSTOS ============ -->
+    <section class="page" id="page-custos">
+      <p class="kicker">Quanto gastou · Ledger</p>
+      <h1>Custos</h1>
+      <p class="page-lede">Quanto gastou, por vídeo e por provedor. Dry-run é estimativa — nunca soma como gasto.</p>
+      <div class="btn-row">
+        <button class="btn" id="costs-usd-btn" data-slot="button" data-variant="outline" data-size="sm">Ver em US$</button>
+        <button class="btn" id="costs-brl-btn" data-slot="button" data-variant="outline" data-size="sm">Ver em R$</button>
+        <button class="btn" id="costs-refresh-btn" data-slot="button" data-variant="outline" data-size="sm">Atualizar</button>
+      </div>
+      <div id="costs-hero"></div>
+      <div class="cards cards-2" id="costs-cards"></div>
+      <div class="card">
+        <h2>Onde foi o gasto (gasto real)</h2>
+        <div id="costs-chart"><p class="muted">Carregando…</p></div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <h2>Por vídeo</h2>
+          <div id="costs-by-video"></div>
+        </div>
+        <div class="card">
+          <h2>Por provedor</h2>
+          <div id="costs-by-provider"></div>
+          <h2>Orçamento (V17)</h2>
+          <div id="costs-budget"></div>
+        </div>
+      </div>
+      <h2>Últimas execuções</h2>
+      <div id="costs-entries"></div>
+      <h2>Relatório</h2>
+      <pre id="costs-report"></pre>
+    </section>
+
+    <!-- ============ BIBLIOTECA ============ -->
+    <section class="page" id="page-biblioteca">
+      <p class="kicker">Arquivo · out/</p>
+      <h1>Biblioteca</h1>
+      <p class="page-lede">Projetos e vídeos já feitos, com os arquivos de cada um. "Plano (dry-run)" é planejamento; "vídeo (mp4)" é vídeo de verdade.</p>
+      <div class="btn-row">
+        <button class="btn" id="library-refresh-btn" data-slot="button" data-variant="outline" data-size="sm">Atualizar lista</button>
+      </div>
+      <div id="library-list"><p class="muted">Carregando…</p></div>
+    </section>
+
+    <dialog id="generate-dialog" data-slot="dialog-content">
+      <button id="generate-dialog-close" data-slot="dialog-close" aria-label="Fechar">✕</button>
+      <div data-slot="dialog-header">
+        <div data-slot="dialog-title">Confirmar execução real</div>
+        <div data-slot="dialog-description">A execução registra o custo no ledger como gasto real. Os provedores de imagem/vídeo são stubs — nenhum vídeo é renderizado de verdade.</div>
+      </div>
+      <div id="generate-dialog-body" style="margin-top:16px"></div>
+      <div data-slot="dialog-footer">
+        <button class="btn" id="generate-dialog-cancel" data-slot="button" data-variant="outline">Cancelar</button>
+        <button class="btn" id="generate-dialog-confirm" data-slot="button" data-variant="default">Confirmar execução</button>
+      </div>
+    </dialog>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+# RUNBOOK — operação e smoke check
+
+> Como rodar, testar e verificar o projeto. Detalhe de cada área em `specs/`.
+
+## 1. Setup
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && pip install -e .
+cp .env.example .env   # preencha só no .env — nunca versione chaves reais
+```
+
+## 2. Testes
+
+```bash
+python -m pytest -q
+```
+
+## 3. Comandos do dia a dia
+
+```bash
+python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/
+python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
+python -m dark_video_generator.cli cost-estimate --pack examples/prompt-pack-exemplo.json
+python -m dark_video_generator.cli slides --deck examples/slides-exemplo/por-que-o-ceu-e-azul.pptx --out out/slides-exemplo
+python -m dark_video_generator.cli cost-report --currency BRL
+python -m dark_video_generator.cli check-providers
+python -m dark_video_generator.cli check-ffmpeg
+# só após revisar o plano:
+python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/ --approve
+```
+
+Painel web (v0.1.3):
+
+```bash
+python -m dark_video_generator.serve   # abre http://127.0.0.1:8000
+```
+
+## 4. Smoke check (2026-12-04, VM — ffmpeg 8.1.2, dry-run, sem chave)
+
+Testes: `94 passed` (`python -m pytest -q`, venv do projeto) — v0.1.3
+(61 em v0.1.2 + 33 novos: slides, custos/V17, pack v2.1, painel web + shadcn).
+
+### v0.1.3 — slides, custos, pack v2.1 e painel (2026-12-04)
+
+Testes: `94 passed` (`python -m pytest -q`, venv do projeto).
+
+```text
+$ python -m dark_video_generator.cli slides --deck examples/slides-exemplo/por-que-o-ceu-e-azul.pptx --out out/slides-exemplo --aspect 16:9
+Plano slide-to-video pronto (dry-run): Por que o céu é azul
+  Fonte: pptx · Aspecto: 16:9 · Slides: 3 (1 cena por slide)
+  Duração total: 49s (0.8 min, ~150 palavras/min)
+  Caracteres de narração: 587 · Custo estimado (ElevenLabs): US$ 0.05
+  Enquadramento: pad/letterbox — o texto do slide nunca é cortado (16:9)
+  Artefatos em: out/slides-exemplo/ (slide-plan.md, slide-plan.json, legendas.srt, ffmpeg-plano-slides.sh)
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/plano-smoke --style documentary-illustrated
+Plano pronto (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Estilo: documentary-illustrated
+  Vídeo: long · 16:9 · 12 min · 7 cenas
+  Capítulos: 15 · Caracteres de narração: 4528
+  Provedor de narração: nenhum configurado (dry-run sem chave)
+  Custo estimado (ElevenLabs): US$ 0.36 (estimativa — conferir docs/COSTS.md)
+  Estágios: ingest, storyboard, narration, visuals, music, assembly, publish
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli plan --pack /tmp/dse-analitico/prompt-pack.json --out out/plano-analitico --style documentary-illustrated
+Plano pronto (dry-run): Quanto custa narrar um vídeo dark com ElevenLabs (...)
+  Estilo: documentary-illustrated
+  Vídeo: long · 16:9 · 4 min · 5 cenas
+  Capítulos: 6 · Caracteres de narração: 2855
+  Custo estimado (ElevenLabs): US$ 0.23
+  Artefatos: animacao-cena-05.html (code-animation dos data cards, V16), storyboard.md, ...
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli cost-report --currency BRL
+# Relatório de custos — Gerador de Vídeo Dark
+**Total gasto (real): US$ 0.00**
+**Total gasto (real): R$ 0.00** (taxa US$ 1 = R$ 5.40, 2026-12-04 — conferir antes de gastar).
+Estimado em dry-run (não gasto): US$ 0.46
+Execuções: 4 (0 reais, 4 dry-run)
+Este projeto gastou ~US$ 0.00 em 0 execução(ões) real(is) (+ US$ 0.46 estimados em dry-run, não gastos).
+Relatório em: out/cost-report.md
+exit=0
+```
+
+Nota: o ledger (`out/cost-ledger.jsonl`) é cumulativo — cada execução
+registra mais linhas, então os totais do `cost-report` crescem a cada
+smoke. O valor acima (US$ 0,46, 4 execuções) é o do momento do smoke;
+o total gasto real continua US$ 0,00 (tudo dry-run).
+
+Painel web (v0.1.3):
+
+```text
+$ python -m dark_video_generator.serve --port 8124 --no-open
+Painel do Gerador de Vídeo Dark em: http://127.0.0.1:8124/
+$ curl http://127.0.0.1:8124/health
+{"status": "ok", "version": "0.1.3", "dry_run_default": true}
+$ curl -X POST http://127.0.0.1:8124/api/plan -d '{"pack":"examples/prompt-pack-exemplo.json","style":"documentary-illustrated"}'
+{"ok": true, "title": "Como Armínio Fraga e George Soros...", "scenes": 7, "estimated_cost_usd": 0.36, "budget_usd": 5.0}
+$ curl -X POST http://127.0.0.1:8124/api/brief -d '{"niche":"desenvolvimento","topic":"Quanto custa narrar um video dark",...,"approve":false}'
+{"ok": false, "approved": false, "compliance": [16 itens Y01-Y16], "note": "Sem aprovação humana (Y10), a exportação fica bloqueada..."}
+$ curl -X POST http://127.0.0.1:8124/api/brief -d '{...,"approve":true}'
+{"ok": true, "approved": true, "word_count": 472, "artifacts": ["roteiro.md", "prompt-pack.json", ...]}
+```
+
+Teste visual do painel (2026-12-04): prints com Chromium headless do
+Playwright (o Chromium Hatch não inicia fora do navegador do usuário),
+1280×900 e 390×844, nas 6 páginas + abas do Vídeo (Storyboard /
+Legendas / Publicação) + dialog de confirmação da execução + menu do
+celular. Conferido: legibilidade, overflow horizontal (nenhum), botões
+e estados. Corrigido após o teste: rótulo do gasto real no Dashboard,
+grade de Custos em 2 colunas no desktop, botão de upload de arquivo
+com o tema. Prints em `/tmp/shots/` (não entram no repo). Detalhe em
+`specs/UI.md` §7.
+
+### v0.1.2 — primeiro vídeo (`out/primeiro-video/`, Fraga/Soros, 12 min)
+
+```text
+$ python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
+Resultado: 7/7 verificações aprovadas.
+exit=0
+
+$ python -m dark_video_generator.cli story-select --table examples/story-selection-exemplo.json
+  1. A crise que ninguém viu chegando — 210,000 views em 7 dias (30,000 views/dia, score 1.00)
+  2. Como um fundo quebrou uma moeda — 480,000 views em 21 dias (22,857 views/dia, score 0.76)
+Selecionada: 'A crise que ninguém viu chegando' vence com 30,000 views/dia, 1.3x o segundo colocado.
+exit=0
+
+$ python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/primeiro-video --style documentary-illustrated
+Plano pronto (dry-run) · Vídeo: long · 16:9 · 12 min · 7 cenas · Estilo: documentary-illustrated
+  Capítulos: 15 · Custo estimado (ElevenLabs): US$ 0.36
+  Artefatos em out/primeiro-video/ (11): animacao-cena-04.html, capitulos.ffmetadata,
+  custo.json, ffmpeg-plano.sh, montagem-plano.md, musica.json, narracao-plano.md,
+  narracao.srt, publish-pack.json, storyboard.md, visuais-plano.md
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/primeiro-video --approve
+Pipeline executado com aprovação · Artefatos em: out/primeiro-video/
+Atenção: os provedores de imagem/vídeo são stubs — confira o plano antes de publicar (V09).
+exit=0
+```
+
+Verificação da animação por código (v0.1.2): `animacao-cena-04.html`
+não contém nenhuma ocorrência de `http` (0) — HTML autocontido e
+offline (V16). O plano de montagem termina com o passo de
+pré-visualização da abertura (`ffplay -ss 0 -t 30`).
+
+### v0.1.1 (histórico)
+
+```text
+$ python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
+Resultado: 6/6 verificações aprovadas.
+exit=0
+
+$ python -m dark_video_generator.cli cost-estimate --pack examples/prompt-pack-exemplo.json
+  Caracteres de narração: 4528 · Taxa: US$ 0.08 / 1.000 caracteres
+  Custo estimado: US$ 0.36
+exit=0
+
+$ python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/primeiro-video
+Plano pronto (dry-run) · Vídeo: long · 16:9 · 12 min · 7 cenas
+  Capítulos: 15 · Custo estimado (ElevenLabs): US$ 0.36
+  Artefatos em out/primeiro-video/ (10): capitulos.ffmetadata, custo.json,
+  ffmpeg-plano.sh, montagem-plano.md, musica.json, narracao-plano.md,
+  narracao.srt, publish-pack.json, storyboard.md, visuais-plano.md
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/primeiro-video --approve
+Pipeline executado com aprovação · Artefatos em: out/primeiro-video/
+Atenção: os provedores de imagem/vídeo são stubs — confira o plano antes de publicar (V09).
+exit=0
+```
+
+Verificação do ffmetadata corrigido (v0.1.1): capítulos terminam no
+início do próximo — `START=0 END=32000`, `START=32000 END=72000`, …,
+último `START=682000 END=690000` (duração total das cenas).
+Ficha completa do primeiro vídeo em `docs/PRIMEIRO_VIDEO.md`.
+
+### v0.1.0 (histórico)
+
+```text
+$ python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/
+Plano pronto (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Vídeo: long · 16:9 · 12 min · 7 cenas
+  Capítulos: 15 · Caracteres de narração: 4528
+  Provedor de narração: nenhum configurado (dry-run sem chave)
+  Custo estimado (ElevenLabs): US$ 0.36 (estimativa — conferir docs/COSTS.md)
+  Estágios: ingest, storyboard, narration, visuals, music, assembly, publish
+  Artefatos do plano em: out/
+    - capitulos.ffmetadata, custo.json, ffmpeg-plano.sh, montagem-plano.md,
+      musica.json, narracao-plano.md, narracao.srt, publish-pack.json,
+      storyboard.md, visuais-plano.md
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ python -m dark_video_generator.cli cost-estimate --pack examples/prompt-pack-exemplo.json
+Estimativa de custo — Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Provedor: ElevenLabs · modelo: eleven_multilingual_v2
+  Caracteres de narração: 4528
+  Duração estimada da narração: 4.5 min (~1.000 caracteres ≈ 1 min)
+  Taxa: US$ 0.08 / 1.000 caracteres
+  Custo estimado: US$ 0.36
+  Taxas verificadas em: 2026-12-04 — conferir elevenlabs.io/pricing antes de rodar.
+Estimativa apenas: nada foi cobrado.
+exit=0
+
+$ python -m dark_video_generator.cli check-ffmpeg
+ffmpeg disponível: ffmpeg version 8.1.2 Copyright (c) 2000-2026 the FFmpeg developers
+exit=0
+
+$ python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
+Auditoria: Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  [OK] V01 pack aprovado (overall_passed=true)
+  [OK] V06 divulgação de IA (ai_disclosure=true)
+  [OK] V07 capítulos presentes e ordenados
+  [OK] Y14 bibliografia com fonte academic/official
+  [OK] Cenas cobrem a duração sem lacunas
+  [OK] Narração sem marcadores [fonte: ...]
+Resultado: 6/6 verificações aprovadas.
+exit=0
+
+$ python -m dark_video_generator.cli check-providers
+Provedores:
+  - elevenlabs: indisponível (sem chave)
+  - google-tts: indisponível (sem chave)
+  - image: indisponível (sem chave)
+  - video: indisponível (sem chave)
+ElevenLabs — modelo: eleven_multilingual_v2 · voz configurada: não
+ElevenLabs — taxas verificadas em: 2026-12-04 (conferir elevenlabs.io/pricing)
+Sem chave ElevenLabs configurada: o pipeline segue em dry-run (plano apenas).
+exit=0
+
+$ python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/
+Montagem e publicação bloqueadas: rode com --approve após revisar o plano (V09).
+Rode primeiro: plan --pack <pack> --out <dir> e revise os artefatos do plano.
+exit=1
+
+$ python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/ --approve
+Pipeline executado com aprovação: Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Provedor de narração: nenhum configurado
+  Custo estimado (ElevenLabs): US$ 0.36 (estimativa)
+  Artefatos em: out/
+Atenção: os provedores de imagem/vídeo são stubs — confira o plano antes de publicar (V09).
+exit=0
+```
+
+Nota: a narração do pack de exemplo é condensada (4.528 caracteres, ~4,5 min
+estimados de fala) em relação à duração do vídeo (12 min); o custo estimado
+reflete o pack real, não um roteiro completo (ver `docs/COSTS.md` §3).

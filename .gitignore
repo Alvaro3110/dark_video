@@ -1,0 +1,16 @@
+# Segredos e ambiente local
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Saídas do pipeline (planos e artefatos locais)
+out/
+
+# Mídia produzida localmente (nunca versionar)
+*.mp3
+*.mp4
+*.wav
+*.png
+*.jpg

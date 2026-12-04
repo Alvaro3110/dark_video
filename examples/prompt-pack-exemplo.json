@@ -1,0 +1,252 @@
+{
+  "version": "2.0",
+  "engine": "dark-script-engine",
+  "title": "Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997",
+  "video_type": "long",
+  "duration_min": 12,
+  "aspect": "16:9",
+  "story_arc": "pessoa-contra-sistema",
+  "hook": "Um brasileiro, com o dinheiro do fundo de George Soros, apostou contra a moeda de um país inteiro — e ganhou. A tese deste vídeo é: um fundo pode amplificar uma crise cambial, mas não derruba sozinho um país — os fundamentos decidem, o especulador acelera.",
+  "chapters": [
+    {
+      "time": "00:00",
+      "title": "Um brasileiro contra uma moeda",
+      "start_sec": 0
+    },
+    {
+      "time": "00:32",
+      "title": "Quem é Armínio Fraga",
+      "start_sec": 32
+    },
+    {
+      "time": "01:12",
+      "title": "A taxa de câmbio fixa da Tailândia",
+      "start_sec": 72
+    },
+    {
+      "time": "01:50",
+      "title": "O que estava errado por baixo",
+      "start_sec": 110
+    },
+    {
+      "time": "03:12",
+      "title": "A aposta de Fraga",
+      "start_sec": 192
+    },
+    {
+      "time": "03:28",
+      "title": "As crises gêmeas",
+      "start_sec": 208
+    },
+    {
+      "time": "04:40",
+      "title": "Como apostar contra uma moeda",
+      "start_sec": 280
+    },
+    {
+      "time": "05:09",
+      "title": "A batalha pelo baht",
+      "start_sec": 309
+    },
+    {
+      "time": "06:38",
+      "title": "2 de julho: a moeda colapsa",
+      "start_sec": 398
+    },
+    {
+      "time": "07:24",
+      "title": "O contágio na Ásia",
+      "start_sec": 444
+    },
+    {
+      "time": "07:43",
+      "title": "A acusação contra Soros",
+      "start_sec": 463
+    },
+    {
+      "time": "08:20",
+      "title": "Um Soros faz diferença?",
+      "start_sec": 500
+    },
+    {
+      "time": "09:38",
+      "title": "Um final menos glorioso",
+      "start_sec": 578
+    },
+    {
+      "time": "10:28",
+      "title": "A ironia: Fraga no Banco Central",
+      "start_sec": 628
+    },
+    {
+      "time": "11:22",
+      "title": "O que isso ensina sobre o seu dinheiro",
+      "start_sec": 682
+    }
+  ],
+  "bibliography": [
+    {
+      "id": "s1",
+      "author": "Kaminsky & Reinhart",
+      "date": "1999",
+      "reference": "The Twin Crises: The Causes of Banking and Balance-of-Payments Problems (American Economic Review, 1999)",
+      "tier": "academic"
+    },
+    {
+      "id": "s2",
+      "author": "Corsetti, Pesenti & Roubini",
+      "date": "2004",
+      "reference": "Does One Soros Make a Difference? (Review of Economic Studies, 2004)",
+      "tier": "academic"
+    },
+    {
+      "id": "s3",
+      "author": "Bank of Thailand",
+      "date": "1997",
+      "reference": "Bank of Thailand — registros e comunicados oficiais sobre o câmbio do baht",
+      "tier": "official"
+    },
+    {
+      "id": "s4",
+      "author": "Sebastian Mallaby",
+      "date": "2010",
+      "reference": "More Money Than God (livro)",
+      "tier": "book"
+    },
+    {
+      "id": "s5",
+      "author": "Armínio Fraga",
+      "date": "2011",
+      "reference": "Capítulo de Fraga em Outside the Curve 2 (livro)",
+      "tier": "book"
+    },
+    {
+      "id": "s6",
+      "author": "The Nation (Tailândia)",
+      "date": "2001",
+      "reference": "The Nation — cobertura tailandesa da época",
+      "tier": "press"
+    }
+  ],
+  "visual_direction": {
+    "assets": "licensed only — domínio público (ex.: Wikimedia Commons) ou originais; música original do canal",
+    "note": "Nunca reutilizar clipes de TV ou de terceiros (Y09)."
+  },
+  "scenes": [
+    {
+      "start_sec": 0,
+      "end_sec": 32,
+      "narration": "Um brasileiro contra uma moeda. Não é o começo de uma piada: é o começo de uma das apostas mais famosas da história das finanças. Em 1997, um economista brasileiro, trabalhando no fundo de George Soros, olhou para a Tailândia e concluiu que o preço da moeda tailandesa, o baht, não se sustentava.",
+      "visual_direction": "Mapa da Tailândia com zoom no baht; grafismo '1997'.",
+      "broll_prompts": [
+        "mapa da Tailândia, domínio público",
+        "grafismo com o ano 1997"
+      ]
+    },
+    {
+      "start_sec": 32,
+      "end_sec": 72,
+      "narration": "Quem é Armínio Fraga? Um economista brasileiro que, na época, trabalhava no fundo de George Soros — e que, anos depois, presidiria o Banco Central do Brasil. Guarde esse detalhe: ele volta no fim do vídeo. Fraga era treinado para ler o balanço de um país como se fosse o balanço de uma empresa — e o balanço da Tailândia contava uma história diferente da oficial.",
+      "visual_direction": "Linha do tempo da carreira de Fraga, sem sensacionalismo.",
+      "broll_prompts": [
+        "linha do tempo da carreira de Fraga",
+        "retratos de arquivo em domínio público"
+      ]
+    },
+    {
+      "start_sec": 72,
+      "end_sec": 192,
+      "narration": "O sistema era o câmbio fixo. A Tailândia mantinha o baht com o preço fixado em relação ao dólar. Na prática, o governo prometia que um baht sempre valeria o mesmo em dólares — uma promessa que só se sustenta com reservas para defendê-la e uma economia sólida por trás. Por baixo, empresas e bancos tailandeses carregavam dívidas em dólar e uma bolha de crédito. Kaminsky e Reinhart, em 1999, na American Economic Review, mostraram que crises bancárias e crises cambiais andam juntas: as crises gêmeas. Quando os bancos ficam frágeis, a moeda fica frágil — e quando a moeda cai, os bancos quebram mais. O câmbio fixo transformou uma fragilidade bancária numa crise cambial.",
+      "visual_direction": "Grafismo do câmbio fixo como uma trava; gráfico simples das crises gêmeas, com a fonte na tela.",
+      "broll_prompts": [
+        "grafismo do câmbio fixo como trava",
+        "gráfico das crises gêmeas com fonte na tela"
+      ]
+    },
+    {
+      "start_sec": 192,
+      "end_sec": 309,
+      "narration": "A aposta de Fraga era direta: vender bahts que o fundo não tinha, apostando que o preço cairia, para recomprar depois, mais barato. Mas antes de continuar, entenda o mecanismo em um minuto. Imagine uma moeda com preço fixo como um preço combinado: se todo mundo passa a vender ao mesmo tempo, o preço combinado não se sustenta. O fundo vende bahts hoje pelo preço fixo, prometendo entregar depois. Se o baht cair, o fundo compra os bahts de volta por menos e fica com a diferença. Os números aqui são ilustrativos, não cotações reais — a lógica é o que importa. O fundo ganha se o preço fixo cair, e perde se o governo conseguir defendê-lo. O mecanismo é simples de entender — e é justamente essa simplicidade que torna a aposta tão perigosa para quem defende o câmbio fixo.",
+      "visual_direction": "Animação simples da venda e da recompra, com números marcados na tela como exemplo simplificado.",
+      "broll_prompts": [
+        "animação da venda e recompra do baht",
+        "grafismo minimalista do mecanismo"
+      ]
+    },
+    {
+      "start_sec": 309,
+      "end_sec": 463,
+      "narration": "A batalha pelo baht foi uma guerra de reservas. De um lado, o Banco da Tailândia defendendo o câmbio fixo; do outro, fundos apostando contra ele. Cada dia de defesa custava reservas — e reservas acabam. Em 2 de julho de 1997, a Tailândia abandonou o câmbio fixo e deixou o baht flutuar. A moeda colapsou. A data importa: 2 de julho é o dia em que a promessa foi quebrada em público. E a queda não parou na Tailândia: o contágio chegou a outros países asiáticos, porque os investidores passaram a olhar para todos os câmbios fixos da região com a mesma desconfiança. A crise não foi um evento tailandês — foi um teste regional de todas as promessas parecidas com a da Tailândia.",
+      "visual_direction": "Linha do tempo com a data 2 de julho de 1997 em destaque; mapa do contágio na Ásia.",
+      "broll_prompts": [
+        "linha do tempo com 2 de julho de 1997",
+        "mapa do contágio na Ásia"
+      ]
+    },
+    {
+      "start_sec": 463,
+      "end_sec": 578,
+      "narration": "Contraponto: a acusação era de que um só especulador, Soros, derrubou a moeda da Tailândia. A acusação foi levada a sério por políticos, pela imprensa e por quem perdeu dinheiro na crise. Por outro lado, a pesquisa acadêmica respondeu com outra pergunta: um Soros faz diferença? Corsetti e coautores, em 2004, na Review of Economic Studies, concluem que um grande operador amplifica uma crise, mas não a cria sozinho. A evidência a favor da acusação: o fundo apostou pesado, e o timing coincidiu com a queda. A evidência contra: os fundamentos já estavam fracos antes da aposta — dívidas em dólar, bancos frágeis, reservas caindo. O veredito acadêmico é que os fundamentos decidem e o especulador acelera. O que permanece incerto é quanto da queda veio do ataque e quanto já estava decidido pelos fundamentos — e essa incerteza o vídeo não esconde.",
+      "visual_direction": "Tela dividida: acusação de um lado, veredito do outro; citação de Corsetti et al. (2004) na tela.",
+      "broll_prompts": [
+        "tela dividida acusação versus veredito",
+        "citação de Corsetti et al. 2004 na tela"
+      ]
+    },
+    {
+      "start_sec": 578,
+      "end_sec": 690,
+      "narration": "Um final menos glorioso: a aposta ganhou, mas a vitória não virou glória. A crise que se seguiu custou caro a milhões de pessoas que nunca apostaram em nada — e é por isso que este vídeo não termina com uma comemoração. A ironia é que quem apostou contra uma moeda depois passou a defender uma: anos depois, Fraga presidiria o Banco Central do Brasil — a instituição que, do outro lado da mesa, precisa defender o valor de uma moeda. O homem que testou a promessa de um país passou a ser o guardião da promessa de outro. O que isso ensina sobre o seu dinheiro: preço fixo que não se sustenta cai — e quem confia nele como se fosse garantia paga a conta. O princípio geral é desconfiar de promessa de estabilidade absoluta e não concentrar tudo numa única promessa. Lembrete: este vídeo é educacional e não é recomendação de investimento. Consulte um profissional certificado antes de decidir.",
+      "visual_direction": "Imagem final sóbria, tese em grafismo, disclaimer na tela; trilha original de piano.",
+      "broll_prompts": [
+        "imagem final sóbria com a tese em grafismo",
+        "disclaimer educacional na tela"
+      ]
+    }
+  ],
+  "ai_disclosure": true,
+  "disclosure_text": "Este vídeo usa narração e imagens geradas com apoio de IA, revisadas por um humano.",
+  "sources": [
+    {
+      "id": "s1",
+      "author": "Kaminsky & Reinhart",
+      "date": "1999",
+      "reference": "The Twin Crises: The Causes of Banking and Balance-of-Payments Problems (American Economic Review, 1999)"
+    },
+    {
+      "id": "s2",
+      "author": "Corsetti, Pesenti & Roubini",
+      "date": "2004",
+      "reference": "Does One Soros Make a Difference? (Review of Economic Studies, 2004)"
+    },
+    {
+      "id": "s3",
+      "author": "Bank of Thailand",
+      "date": "1997",
+      "reference": "Bank of Thailand — registros e comunicados oficiais sobre o câmbio do baht"
+    },
+    {
+      "id": "s4",
+      "author": "Sebastian Mallaby",
+      "date": "2010",
+      "reference": "More Money Than God (livro)"
+    },
+    {
+      "id": "s5",
+      "author": "Armínio Fraga",
+      "date": "2011",
+      "reference": "Capítulo de Fraga em Outside the Curve 2 (livro)"
+    },
+    {
+      "id": "s6",
+      "author": "The Nation (Tailândia)",
+      "date": "2001",
+      "reference": "The Nation — cobertura tailandesa da época"
+    }
+  ],
+  "compliance": {
+    "overall_passed": true,
+    "variation_score": 0.78
+  },
+  "narration": "Um brasileiro contra uma moeda. Não é o começo de uma piada: é o começo de uma das apostas mais famosas da história das finanças. Em 1997, um economista brasileiro, trabalhando no fundo de George Soros, olhou para a Tailândia e concluiu que o preço da moeda tailandesa, o baht, não se sustentava. Quem é Armínio Fraga? Um economista brasileiro que, na época, trabalhava no fundo de George Soros — e que, anos depois, presidiria o Banco Central do Brasil. Guarde esse detalhe: ele volta no fim do vídeo. Fraga era treinado para ler o balanço de um país como se fosse o balanço de uma empresa — e o balanço da Tailândia contava uma história diferente da oficial. O sistema era o câmbio fixo. A Tailândia mantinha o baht com o preço fixado em relação ao dólar. Na prática, o governo prometia que um baht sempre valeria o mesmo em dólares — uma promessa que só se sustenta com reservas para defendê-la e uma economia sólida por trás. Por baixo, empresas e bancos tailandeses carregavam dívidas em dólar e uma bolha de crédito. Kaminsky e Reinhart, em 1999, na American Economic Review, mostraram que crises bancárias e crises cambiais andam juntas: as crises gêmeas. Quando os bancos ficam frágeis, a moeda fica frágil — e quando a moeda cai, os bancos quebram mais. O câmbio fixo transformou uma fragilidade bancária numa crise cambial. A aposta de Fraga era direta: vender bahts que o fundo não tinha, apostando que o preço cairia, para recomprar depois, mais barato. Mas antes de continuar, entenda o mecanismo em um minuto. Imagine uma moeda com preço fixo como um preço combinado: se todo mundo passa a vender ao mesmo tempo, o preço combinado não se sustenta. O fundo vende bahts hoje pelo preço fixo, prometendo entregar depois. Se o baht cair, o fundo compra os bahts de volta por menos e fica com a diferença. Os números aqui são ilustrativos, não cotações reais — a lógica é o que importa. O fundo ganha se o preço fixo cair, e perde se o governo conseguir defendê-lo. O mecanismo é simples de entender — e é justamente essa simplicidade que torna a aposta tão perigosa para quem defende o câmbio fixo. A batalha pelo baht foi uma guerra de reservas. De um lado, o Banco da Tailândia defendendo o câmbio fixo; do outro, fundos apostando contra ele. Cada dia de defesa custava reservas — e reservas acabam. Em 2 de julho de 1997, a Tailândia abandonou o câmbio fixo e deixou o baht flutuar. A moeda colapsou. A data importa: 2 de julho é o dia em que a promessa foi quebrada em público. E a queda não parou na Tailândia: o contágio chegou a outros países asiáticos, porque os investidores passaram a olhar para todos os câmbios fixos da região com a mesma desconfiança. A crise não foi um evento tailandês — foi um teste regional de todas as promessas parecidas com a da Tailândia. Contraponto: a acusação era de que um só especulador, Soros, derrubou a moeda da Tailândia. A acusação foi levada a sério por políticos, pela imprensa e por quem perdeu dinheiro na crise. Por outro lado, a pesquisa acadêmica respondeu com outra pergunta: um Soros faz diferença? Corsetti e coautores, em 2004, na Review of Economic Studies, concluem que um grande operador amplifica uma crise, mas não a cria sozinho. A evidência a favor da acusação: o fundo apostou pesado, e o timing coincidiu com a queda. A evidência contra: os fundamentos já estavam fracos antes da aposta — dívidas em dólar, bancos frágeis, reservas caindo. O veredito acadêmico é que os fundamentos decidem e o especulador acelera. O que permanece incerto é quanto da queda veio do ataque e quanto já estava decidido pelos fundamentos — e essa incerteza o vídeo não esconde. Um final menos glorioso: a aposta ganhou, mas a vitória não virou glória. A crise que se seguiu custou caro a milhões de pessoas que nunca apostaram em nada — e é por isso que este vídeo não termina com uma comemoração. A ironia é que quem apostou contra uma moeda depois passou a defender uma: anos depois, Fraga presidiria o Banco Central do Brasil — a instituição que, do outro lado da mesa, precisa defender o valor de uma moeda. O homem que testou a promessa de um país passou a ser o guardião da promessa de outro. O que isso ensina sobre o seu dinheiro: preço fixo que não se sustenta cai — e quem confia nele como se fosse garantia paga a conta. O princípio geral é desconfiar de promessa de estabilidade absoluta e não concentrar tudo numa única promessa. Lembrete: este vídeo é educacional e não é recomendação de investimento. Consulte um profissional certificado antes de decidir."
+}
