@@ -1,6 +1,8 @@
 # RENDER — montagem ffmpeg
 
-> v0.1.2 — 2026-12-04. Código em `stages/assembly.py`; exemplo em
+> v0.2.0 — 2026-12-04. Montagem real com `muse-render` (§6); SRT por
+> palavra em §5. Código em `stages/assembly.py` (plano) e
+> `stages/muse_render.py` (montagem real); exemplo em
 > `examples/ffmpeg-exemplo.sh` (plano, não é vídeo renderizado).
 > Pesquisa em `docs/RESEARCH.md` §3 e §6; guia em `docs/PRODUCTION_GUIDE.md` §6.
 
@@ -38,6 +40,39 @@ apenas escrito em `out/ffmpeg-plano.sh` — **não é executado**.
 - Nesta VM o ffmpeg 8.1.2 está instalado; o smoke check está em `docs/RUNBOOK.md`.
 - Sem ffmpeg, a montagem não acontece: o plano é revisado e a renderização
   aguarda a instalação (V12).
+
+## 5. Legendas por palavra (SRT word-level, v0.2.0)
+
+Código em `stages/word_srt.py`; CLI `word-srt`. O `plan` emite
+`narracao-palavras.srt` com tempos **estimados** por divisão proporcional
+(duração do segmento dividida pelo tamanho das palavras) + o arquivo
+`.NOTA.md` que registra a origem. **O SRT estimado nunca é apresentado
+como medido.**
+
+O SRT **medido** sai de `word-srt --audio <narracao.mp3> --text-file
+<texto.txt> --out <srt>`: com `faster-whisper` instalado (dependência
+opcional — `pip install faster-whisper "av==13.1.0"`, ver
+`docs/PROVIDERS-LOCAIS.md` §3), os tempos por palavra são medidos por
+transcrição local e alinhados ao texto do roteiro (o texto do SRT é
+sempre o do roteiro — o modelo `tiny` erra palavras em pt-BR; os tempos
+é que são usados). Sem o faster-whisper, o comando cai para a divisão
+proporcional e registra que é estimado. Palavras agrupadas em cues de no
+máximo 6 palavras ou 2,5 s.
+
+No `muse-render`, a legenda queimada prefere `legenda-palavras.srt` no
+assets-dir (medido, se houver), senão `narracao.srt`, senão um SRT por
+frase gerado do manifest + durações medidas com ffprobe (marcado como
+estimado no `render-report.json`).
+
+## 6. Montagem real — `muse-render` (v0.2.0)
+
+Ver `specs/MUSE_PROVIDER.md`. O `muse-render` monta o vídeo a partir do
+`render-manifest.json` e dos assets devolvidos pelo agente: um segmento
+ffmpeg por cena (still + Ken Burns conforme a câmera do mapa, ou clipe
+de vídeo ≤ 8 s; narração; SFX a −18 dB), concatenação, `loudnorm` em
+duas passadas para −14 LUFS (a passada 2 preserva o vídeo com
+`-c:v copy`), legendas queimadas com o filtro `subtitles` e capítulos
+muxados do ffmetadata. Sem `--approve`, só valida e relata.
 
 ## 4. Áudio
 

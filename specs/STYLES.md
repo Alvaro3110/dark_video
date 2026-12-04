@@ -35,3 +35,27 @@ todas as cenas sem reescrever o roteiro.
   obrigatórios (`palette`, `typography`, `visual_mix`, `music_mood`,
   `narration_pace`, `image_prompt_prefix`) e um teste em
   `tests/test_styles.py`.
+
+## design.md por canal (v0.2.0)
+
+> Lição do vídeo de Jonny Viccari ("O Curso de Edição de Vídeo com IA
+> MAIS CURTO do Brasil"): antes de editar, montar um manual estético
+> (`design.md`) a partir de fontes, cores e referências visuais, lido
+> toda vez que o agente abre o projeto. Código em `stages/design.py`;
+> template em `templates/design-exemplo.md`.
+
+- **Um `design.md` por canal** (fontes, cores, ritmo, referências,
+  prefixo de prompt de imagem, regras). O arquivo vive na pasta do
+  canal e é passado com `--design <design.md>` ao `plan`, `generate`
+  ou `render-manifest`.
+- **O design está acima do preset.** Quando há `design.md` com prefixo
+  de prompt de imagem, o prefixo do design substitui o
+  `image_prompt_prefix` do preset nas cenas — o preset continua como
+  ponto de partida, não como teto. Sem `--design`, vale o preset.
+- **O design é validado:** precisa de ao menos uma fonte (## Fontes) e
+  uma cor (## Cores); sem isso, o CLI recusa com erro (saída 2).
+- **Exemplo incluído:** `templates/design-exemplo.md` — canal Isabela
+  (cores quentes de sítio: verde/madeira/âmbar, tipografia legível,
+  cartoon consistente, cabritinho só na cena 4).
+- O design não substitui a trava de estilo (V14): a prévia de 3–5
+  imagens continua sendo aprovada DENTRO do manual do canal.

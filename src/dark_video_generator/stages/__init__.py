@@ -5,6 +5,14 @@ ingest → storyboard → narration → visuals → music → assembly → publi
 
 from __future__ import annotations
 
+from dark_video_generator.stages.aprendizado import (
+    add_correction,
+    load_notebook,
+    new_notebook,
+    notebook_to_markdown,
+    promote_correction,
+    save_notebook,
+)
 from dark_video_generator.stages.assembly import (
     assembly_plan_markdown,
     build_assembly_script,
@@ -13,8 +21,25 @@ from dark_video_generator.stages.assembly import (
 )
 from dark_video_generator.stages.broll import build_broll_checks, validate_broll_checks
 from dark_video_generator.stages.code_visuals import build_code_animation, is_self_contained
+from dark_video_generator.stages.design import design_to_markdown, load_design, parse_design, validate_design
 from dark_video_generator.stages.ingest import PackValidationError, load_pack, validate_pack
 from dark_video_generator.stages.motion_graphics import detect_graphic_triggers, validate_graphic_triggers
+from dark_video_generator.stages.motion_map import (
+    build_motion_map,
+    motion_map_from_dict,
+    motion_map_to_dict,
+    motion_map_to_json,
+    motion_map_to_markdown,
+    validate_motion_map,
+)
+from dark_video_generator.stages.muse_render import (
+    build_render_manifest,
+    load_manifest,
+    manifest_to_json,
+    render_video,
+    run_muse_render,
+    validate_assets,
+)
 from dark_video_generator.stages.music import music_manifest
 from dark_video_generator.stages.narration import (
     chunk_narration,
@@ -22,6 +47,7 @@ from dark_video_generator.stages.narration import (
     narration_plan_markdown,
 )
 from dark_video_generator.stages.publish import build_publish_pack
+from dark_video_generator.stages.sfx import build_sfx_plan, sfx_plan_to_json, sfx_plan_to_markdown
 from dark_video_generator.stages.slides import (
     Slide,
     SlidePlan,
@@ -36,6 +62,13 @@ from dark_video_generator.stages.story_selection import load_candidates_table, s
 from dark_video_generator.stages.storyboard import build_storyboard, storyboard_to_markdown
 from dark_video_generator.stages.transcript_skill import distil_skill, validate_script_against_skill
 from dark_video_generator.stages.visuals import plan_visuals, visuals_plan_markdown
+from dark_video_generator.stages.word_srt import (
+    align_measured_to_script,
+    build_word_srt,
+    estimate_word_timings,
+    transcribe_word_timings,
+    word_srt_note,
+)
 
 __all__ = [
     "PackValidationError",
@@ -65,6 +98,36 @@ __all__ = [
     "select_story",
     "distil_skill",
     "validate_script_against_skill",
+    "build_motion_map",
+    "motion_map_to_dict",
+    "motion_map_from_dict",
+    "motion_map_to_json",
+    "motion_map_to_markdown",
+    "validate_motion_map",
+    "build_sfx_plan",
+    "sfx_plan_to_json",
+    "sfx_plan_to_markdown",
+    "load_notebook",
+    "new_notebook",
+    "notebook_to_markdown",
+    "add_correction",
+    "promote_correction",
+    "save_notebook",
+    "load_design",
+    "parse_design",
+    "validate_design",
+    "design_to_markdown",
+    "estimate_word_timings",
+    "transcribe_word_timings",
+    "align_measured_to_script",
+    "build_word_srt",
+    "word_srt_note",
+    "build_render_manifest",
+    "manifest_to_json",
+    "load_manifest",
+    "validate_assets",
+    "render_video",
+    "run_muse_render",
     "Slide",
     "SlidePlan",
     "build_slide_plan",

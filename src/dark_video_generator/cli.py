@@ -5,6 +5,12 @@ validação/conformidade ou bloqueio por falta de aprovação, 2 erro de uso):
 
   plan           --pack <prompt-pack.json> --out out/ [--style <preset>]  (dry-run, sem chave)
   generate       --pack <pack> --out out/ --approve [--style <preset>]
+  render-manifest --pack <pack> --out out/ [--style <preset>] [--design <design.md>]
+  muse-render    --manifest <render-manifest.json> --assets-dir <dir> [--out out/] [--approve]
+  motion-map     --pack <pack> [--out out/] | --approve --map <motion-map.json>
+  sfx-plan       --pack <pack> [--motion-map <map>] [--sfx-dir <dir>] [--out out/]
+  aprendizado    --notebook <aprendizado.md> [--list | --add | --promote C1 --rule "..."]
+  word-srt       --audio <audio> --text-file <txt> --out <srt> [--model tiny]
   slides         --deck <deck.pptx|pasta|deck.pdf> --out out/ [--aspect 16:9|9:16]
   cost-report    [--format md|json] [--currency USD|BRL] [--out out/cost-report.md]
   story-select   --table <tabela.json>   (compara views/dia de uploads recentes; tabela humana)
@@ -50,17 +56,45 @@ from dark_video_generator.observability import (
 from dark_video_generator.pipeline import Pipeline, load_configs
 from dark_video_generator.providers.registry import default_registry
 from dark_video_generator.stages import (
-    build_slide_plan,
+    add_correction,
+    build_motion_map,
+    build_render_manifest,
+    build_sfx_plan,
+    build_storyboard,
     check_ffmpeg,
+    estimate_word_timings,
+    align_measured_to_script,
+    build_word_srt,
     load_candidates_table,
+    load_design,
+    load_manifest,
+    load_notebook,
+    load_pack,
+    manifest_to_json,
+    motion_map_from_dict,
+    motion_map_to_json,
+    motion_map_to_markdown,
+    new_notebook,
+    notebook_to_markdown,
     parse_deck,
+    promote_correction,
+    run_muse_render,
+    save_notebook,
     select_story,
+    sfx_plan_to_json,
+    sfx_plan_to_markdown,
     slide_plan_to_ffmpeg,
     slide_plan_to_json,
     slide_plan_to_markdown,
     slide_plan_to_srt,
+    transcribe_word_timings,
+    validate_design,
+    validate_motion_map,
+    word_srt_note,
 )
-from dark_video_generator.stages.ingest import PackValidationError, load_pack, validate_pack
+from dark_video_generator.stages.ingest import PackValidationError, validate_pack
+from dark_video_generator.stages.muse_render import pack_snapshot
+from dark_video_generator.stages.word_srt import ffprobe_duration
 
 logger = get_logger(__name__)
 
@@ -104,9 +138,18 @@ def cmd_plan(args: argparse.Namespace) -> int:
     style = _style_or_exit(args)
     config, _ = load_configs(_project_root())
     pipeline = Pipeline(registry=default_registry(config), elevenlabs_config=config)
-    result = pipeline.run(pack, args.out, dry_run=True, approve=False, style=style)
+    try:
+        result = pipeline.run(
+            pack, args.out, dry_run=True, approve=False, style=style,
+            design_path=args.design, aprendizado_path=args.aprendizado,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
     print(f"Plano pronto (dry-run): {pack.title}")
     print(f"  Estilo: {style}")
+    if args.design:
+        print(f"  Design do canal: {args.design} (acima do preset)")
     print(f"  Vídeo: {pack.video_type} · {pack.aspect} · {pack.duration_min} min · {len(pack.scenes)} cenas")
     print(f"  Capítulos: {len(pack.chapters)} · Caracteres de narração: {pack.total_chars}")
     print(f"  Provedor de narração: {result.provider_name or 'nenhum configurado (dry-run sem chave)'}")
@@ -135,7 +178,14 @@ def cmd_generate(args: argparse.Namespace) -> int:
     style = _style_or_exit(args)
     config, _ = load_configs(_project_root())
     pipeline = Pipeline(registry=default_registry(config), elevenlabs_config=config)
-    result = pipeline.run(pack, args.out, dry_run=False, approve=True, style=style)
+    try:
+        result = pipeline.run(
+            pack, args.out, dry_run=False, approve=True, style=style,
+            design_path=args.design, aprendizado_path=args.aprendizado,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
     print(f"Pipeline executado com aprovação: {pack.title}")
     print(f"  Estilo: {style}")
     print(f"  Provedor de narração: {result.provider_name or 'nenhum configurado'}")
@@ -203,9 +253,12 @@ def cmd_check_providers(_args: argparse.Namespace) -> int:
     env = dict(os.environ)
     env.update(load_env_file(os.path.join(root, ".env")))
     config = ElevenLabsConfig.from_env_and_yaml(env, providers)
-    registry = default_registry(config, google_api_key=env.get("GOOGLE_API_KEY"))
+    registry = default_registry(
+        config, google_api_key=env.get("GOOGLE_API_KEY"),
+        piper_voice_model=env.get("PIPER_VOICE_MODEL"),
+    )
     print("Provedores:")
-    for name in ("elevenlabs", "google-tts", "image", "video"):
+    for name in ("elevenlabs", "google-tts", "piper-tts", "image", "video"):
         provider = registry.get(name)
         status = "disponível" if provider and provider.is_available() else "indisponível (sem chave)"
         print(f"  - {name}: {status}")
@@ -213,6 +266,16 @@ def cmd_check_providers(_args: argparse.Namespace) -> int:
     print(f"ElevenLabs — taxas verificadas em: {config.verified_at or 'não registrada'} (conferir elevenlabs.io/pricing)")
     if not config.configured:
         print("Sem chave ElevenLabs configurada: o pipeline segue em dry-run (plano apenas).")
+    try:
+        import faster_whisper  # noqa: F401
+
+        print("  - faster-whisper (transcrição por palavra): instalado")
+    except ImportError:
+        print("  - faster-whisper (transcrição por palavra): NÃO instalado — "
+              "SRT por palavra será estimado (ver docs/PROVIDERS-LOCAIS.md §3)")
+    if not registry.get("piper-tts").is_available():
+        print("Piper (TTS local): sem modelo configurado — defina PIPER_VOICE_MODEL "
+              "com o caminho do .onnx (ver docs/PROVIDERS-LOCAIS.md §2).")
     return 0
 
 
@@ -332,6 +395,318 @@ def cmd_cost_estimate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_design_or_exit(path: str | None):
+    if not path:
+        return None
+    try:
+        design = load_design(path)
+    except FileNotFoundError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        raise SystemExit(2)
+    errors = validate_design(design)
+    if errors:
+        print(f"Erro: design.md inválido: {'; '.join(errors)}", file=sys.stderr)
+        raise SystemExit(2)
+    return design
+
+
+def cmd_render_manifest(args: argparse.Namespace) -> int:
+    """Emite o render-manifest.json: o contrato do provedor Muse (v0.2.0)."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    style = _style_or_exit(args)
+    design = _load_design_or_exit(args.design)
+    config, _ = load_configs(_project_root())
+    styles = load_styles_config(os.path.join(_project_root(), "config", "styles.yaml"))
+    style_prefix = str((styles.get(style) or {}).get("image_prompt_prefix", ""))
+    if design and design.image_prompt_prefix:
+        style_prefix = design.image_prompt_prefix
+    storyboard = build_storyboard(pack, style_prefix=style_prefix)
+    if args.motion_map:
+        try:
+            with open(args.motion_map, encoding="utf-8") as f:
+                motion_map = motion_map_from_dict(json.load(f))
+        except (FileNotFoundError, json.JSONDecodeError) as exc:
+            print(f"Erro: motion map inválido ({exc})", file=sys.stderr)
+            return 2
+        motion_errors = validate_motion_map(motion_map, pack)
+        if motion_errors:
+            print("Motion map inválido: " + "; ".join(motion_errors), file=sys.stderr)
+            return 1
+    else:
+        motion_map = build_motion_map(pack, storyboard, density=args.density)
+        motion_errors = validate_motion_map(motion_map, pack)
+        if motion_errors:
+            print("Motion map inválido: " + "; ".join(motion_errors), file=sys.stderr)
+            return 1
+    sfx_plan = build_sfx_plan(
+        pack, motion_map=motion_map,
+        sfx_dir=args.sfx_dir or os.path.join(_project_root(), "assets", "sfx"),
+    )
+    with open(args.pack, encoding="utf-8") as f:
+        pack_dict = json.load(f)
+    manifest = build_render_manifest(
+        pack, storyboard, motion_map=motion_map, sfx_plan=sfx_plan,
+        style=style, design=design, pack_dict=pack_dict,
+    )
+    os.makedirs(args.out, exist_ok=True)
+    manifest_path = os.path.join(args.out, "render-manifest.json")
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(manifest_to_json(manifest))
+    with open(os.path.join(args.out, "motion-map.md"), "w", encoding="utf-8") as f:
+        f.write(motion_map_to_markdown(motion_map))
+    with open(os.path.join(args.out, "motion-map.json"), "w", encoding="utf-8") as f:
+        f.write(motion_map_to_json(motion_map))
+    with open(os.path.join(args.out, "sfx-plan.json"), "w", encoding="utf-8") as f:
+        f.write(sfx_plan_to_json(sfx_plan))
+    print(f"Render manifest pronto (dry-run): {pack.title}")
+    print(f"  Estilo: {style}" + (f" · design do canal: {args.design}" if args.design else ""))
+    print(f"  Cenas: {len(manifest['scenes'])} · assets esperados: {len(manifest['expected_assets'])}")
+    print(f"  Motion map: densidade {motion_map.density}, "
+          f"{'APROVADO' if motion_map.approved else 'NÃO aprovado — aprovar com motion-map --approve antes de renderizar.'}")
+    print(f"  SFX: {len(sfx_plan.events)} eventos "
+          f"({sum(1 for e in sfx_plan.events if e.source == 'local')} locais, "
+          f"{sum(1 for e in sfx_plan.events if e.source == 'pendente')} pendentes)")
+    print(f"  Manifest em: {manifest_path}")
+    print("O agente (Muse) gera a mídia com as ferramentas do Muse seguindo o manifest;")
+    print("depois, muse-render valida e monta. Nada foi produzido de fato (dry-run).")
+    return 0
+
+
+def cmd_motion_map(args: argparse.Namespace) -> int:
+    """Emite o motion map ou carimba a aprovação humana."""
+    if args.approve:
+        if not args.map:
+            print("Erro: --approve exige --map <motion-map.json>", file=sys.stderr)
+            return 2
+        try:
+            with open(args.map, encoding="utf-8") as f:
+                data = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError) as exc:
+            print(f"Erro: mapa inválido ({exc})", file=sys.stderr)
+            return 2
+        motion_map = motion_map_from_dict(data)
+        pack = _load_pack_or_exit(args.pack) if args.pack else None
+        if pack is not None:
+            errors = validate_motion_map(motion_map, pack)
+            if errors:
+                print("Motion map inválido: " + "; ".join(errors), file=sys.stderr)
+                return 1
+        from dark_video_generator.observability import utcnow_iso
+
+        motion_map.approved = True
+        motion_map.approved_at = utcnow_iso()
+        with open(args.map, "w", encoding="utf-8") as f:
+            f.write(motion_map_to_json(motion_map))
+        print(f"Motion map aprovado: {args.map} (em {motion_map.approved_at})")
+        return 0
+    if not args.pack:
+        print("Erro: motion-map exige --pack <pack> (ou --approve --map <map>)", file=sys.stderr)
+        return 2
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    storyboard = build_storyboard(pack)
+    motion_map = build_motion_map(pack, storyboard, density=args.density)
+    motion_errors = validate_motion_map(motion_map, pack)
+    if motion_errors:
+        print("Motion map inválido: " + "; ".join(motion_errors), file=sys.stderr)
+        return 1
+    out_dir = args.out or "."
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "motion-map.md"), "w", encoding="utf-8") as f:
+        f.write(motion_map_to_markdown(motion_map))
+    with open(os.path.join(out_dir, "motion-map.json"), "w", encoding="utf-8") as f:
+        f.write(motion_map_to_json(motion_map))
+    print(f"Motion map pronto (dry-run): {pack.title}")
+    print(f"  Densidade: {motion_map.density} · eventos: "
+          f"{sum(len(s.events) for s in motion_map.scenes)} · NÃO aprovado")
+    print(f"  Artefatos em: {out_dir.rstrip('/')}/ (motion-map.md, motion-map.json)")
+    print("Aprovar antes de renderizar: motion-map --approve --map <motion-map.json>")
+    return 0
+
+
+def cmd_sfx_plan(args: argparse.Namespace) -> int:
+    """Emite o plano de SFX a partir do motion map (ou do storyboard)."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    motion_map = None
+    if args.motion_map:
+        try:
+            with open(args.motion_map, encoding="utf-8") as f:
+                motion_map = motion_map_from_dict(json.load(f))
+        except (FileNotFoundError, json.JSONDecodeError) as exc:
+            print(f"Erro: motion map inválido ({exc})", file=sys.stderr)
+            return 2
+    storyboard = build_storyboard(pack) if motion_map is None else None
+    plan = build_sfx_plan(
+        pack, storyboard=storyboard, motion_map=motion_map,
+        sfx_dir=args.sfx_dir or os.path.join(_project_root(), "assets", "sfx"),
+    )
+    out_dir = args.out or "."
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "sfx-plan.json"), "w", encoding="utf-8") as f:
+        f.write(sfx_plan_to_json(plan))
+    with open(os.path.join(out_dir, "sfx-plan.md"), "w", encoding="utf-8") as f:
+        f.write(sfx_plan_to_markdown(plan))
+    print(f"Plano de SFX pronto (dry-run): {pack.title}")
+    print(f"  Eventos: {len(plan.events)} · locais: "
+          f"{sum(1 for e in plan.events if e.source == 'local')} · pendentes: "
+          f"{sum(1 for e in plan.events if e.source == 'pendente')}")
+    print(f"  Pasta local de SFX: {plan.sfx_dir}")
+    print(f"  Artefatos em: {out_dir.rstrip('/')}/ (sfx-plan.json, sfx-plan.md)")
+    print("SFX nunca cobre a narração (−18 dB abaixo da voz).")
+    return 0
+
+
+def cmd_aprendizado(args: argparse.Namespace) -> int:
+    """Caderno de aprendizado: listar, registrar correção, promover a regra."""
+    path = args.notebook or "aprendizado.md"
+    notebook = load_notebook(path)
+    if args.add:
+        if not args.wrong or not args.changed:
+            print("Erro: --add exige --wrong e --changed (e --scene)", file=sys.stderr)
+            return 2
+        correction = add_correction(notebook, scene=args.scene, wrong=args.wrong, changed=args.changed)
+        save_notebook(notebook, path)
+        print(f"Correção registrada: {correction.correction_id} — cena {correction.scene} — {path}")
+        return 0
+    if args.promote:
+        if not args.rule:
+            print("Erro: --promote exige --rule \"texto da regra\"", file=sys.stderr)
+            return 2
+        try:
+            rule = promote_correction(notebook, args.promote, args.rule)
+        except ValueError as exc:
+            print(f"Erro: {exc}", file=sys.stderr)
+            return 2
+        save_notebook(notebook, path)
+        print(f"Correção {args.promote} promovida a regra {rule.rule_id}: {rule.text}")
+        return 0
+    # --list (padrão)
+    print(f"Caderno de aprendizado — {notebook.channel} ({path})")
+    print(f"Regras ativas ({len(notebook.rules)}):")
+    for rule in notebook.rules:
+        print(f"  - [{rule.rule_id}] {rule.text}" + (f" ({rule.origin})" if rule.origin else ""))
+    pending = notebook.pending_corrections()
+    print(f"Correções registradas ({len(pending)} pendentes, {len(notebook.corrections)} no total):")
+    for correction in notebook.corrections:
+        print(f"  - {correction.correction_id} — {correction.when} — cena {correction.scene} "
+              f"[{correction.status}]: {correction.wrong}")
+    if not notebook.rules and not notebook.corrections:
+        print("  (caderno vazio — registre a primeira correção com --add)")
+    return 0
+
+
+def cmd_word_srt(args: argparse.Namespace) -> int:
+    """SRT por palavra: medido (faster-whisper) ou estimado (proporcional)."""
+    if not os.path.exists(args.audio):
+        print(f"Erro: áudio não encontrado: {args.audio}", file=sys.stderr)
+        return 2
+    text = args.text or ""
+    if args.text_file:
+        try:
+            with open(args.text_file, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError as exc:
+            print(f"Erro: {exc}", file=sys.stderr)
+            return 2
+    if not text.strip():
+        print("Erro: texto da narração vazio (--text ou --text-file)", file=sys.stderr)
+        return 2
+    try:
+        duration = ffprobe_duration(args.audio)
+    except RuntimeError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    measured = False
+    try:
+        words = transcribe_word_timings(args.audio, model=args.model)
+        words = align_measured_to_script(text, words, args.start)
+        measured = any(w.measured for w in words)
+    except RuntimeError as exc:
+        print(f"Aviso: {exc}")
+        print("Caindo para a divisão proporcional por palavra (ESTIMADA, não medida).")
+        words = estimate_word_timings(text, args.start, duration)
+    srt, any_measured = build_word_srt(words)
+    measured = measured and any_measured
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(srt)
+    note_path = args.out + ".NOTA.md"
+    with open(note_path, "w", encoding="utf-8") as f:
+        f.write(word_srt_note(measured=measured, audio_path=args.audio, model=args.model))
+    print(f"SRT por palavra pronto: {args.out}")
+    print(f"  Origem dos tempos: {'MEDIDO (faster-whisper, modelo ' + args.model + ')' if measured else 'ESTIMADO (proporcional por palavra — não medido)'}")
+    print(f"  Palavras: {len(words)} · duração do áudio: {duration:.1f}s")
+    print(f"  Nota de origem em: {note_path}")
+    if not measured:
+        print("  Nunca apresente este SRT como medido.")
+    return 0
+
+
+def cmd_muse_render(args: argparse.Namespace) -> int:
+    """Valida os assets do manifest e, com --approve, monta o vídeo."""
+    try:
+        manifest = load_manifest(args.manifest)
+    except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Erro: manifest inválido ({exc})", file=sys.stderr)
+        return 2
+    if not args.approve:
+        from dark_video_generator.stages.muse_render import validate_assets
+
+        validation = validate_assets(manifest, args.assets_dir)
+        print(f"Validação de assets (dry-run, sem montar): {manifest['video'].get('title', '')}")
+        for scene in validation.scenes:
+            print(f"  Cena {scene.index}: narração {scene.narration_file or 'AUSENTE'} "
+                  f"({scene.narration_duration_sec:.1f}s) · visual "
+                  f"{scene.visual_file or 'AUSENTE'} ({scene.visual_kind})")
+        for warning in validation.warnings:
+            print(f"  Aviso: {warning}")
+        if validation.errors:
+            print("Validação REPROVADA:")
+            for error in validation.errors:
+                print(f"  - {error}")
+            return 1
+        print("Validação OK — rode com --approve para montar o vídeo.")
+        return 0
+    try:
+        report = run_muse_render(
+            manifest, args.assets_dir, args.out or "out/render", approve=True,
+            project_root=_project_root(),
+        )
+    except RuntimeError as exc:
+        print(f"Erro na renderização: {exc}", file=sys.stderr)
+        return 1
+    if not report["validation"]["valid"]:
+        print("Validação REPROVADA:")
+        for error in report["validation"]["errors"]:
+            print(f"  - {error}")
+        return 1
+    if not report["rendered"]:
+        print("Renderização não concluída (ver relatório).", file=sys.stderr)
+        return 1
+    render = report["render"]
+    print(f"Vídeo montado: {report['output_file']}")
+    print(f"  Duração: {render['duration_sec']:.1f}s · resolução: "
+          f"{render['resolution'][0]}x{render['resolution'][1]} · segmentos: {render['segments']}")
+    print(f"  Legendas: {render['srt_origin']} · loudness: -14 LUFS (duas passadas)")
+    print("  Auditoria:")
+    for check in report["audit"]:
+        print(f"    [{'OK' if check['passed'] else 'A CONFIRMAR'}] {check['id']} {check['item']}")
+    print(f"  Relatório: {os.path.join(args.out or 'out/render', 'render-report.json')}")
+    print("Assista à abertura (0–30 s) e confira se os cortes acompanham a narração (V09).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dark-video-generator",
@@ -344,6 +719,8 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
     plan.add_argument("--out", required=True, help="diretório de saída do plano")
     plan.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    plan.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    plan.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
     plan.set_defaults(func=cmd_plan)
 
     generate = sub.add_parser("generate", help="Pipeline completo (exige --approve).")
@@ -351,6 +728,8 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--out", required=True, help="diretório de saída")
     generate.add_argument("--approve", action="store_true", help="aprovação humana (V09; V17 se acima do orçamento)")
     generate.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    generate.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    generate.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
     generate.set_defaults(func=cmd_generate)
 
     slides = sub.add_parser("slides", help="Slide-to-video: deck (.pptx, pasta de imagens ou PDF) vira plano de vídeo.")
@@ -383,6 +762,58 @@ def build_parser() -> argparse.ArgumentParser:
     cost = sub.add_parser("cost-estimate", help="Estimativa de custo ElevenLabs do pack.")
     cost.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
     cost.set_defaults(func=cmd_cost_estimate)
+
+    render_manifest = sub.add_parser("render-manifest", help="Emite o render-manifest.json (contrato do provedor Muse).")
+    render_manifest.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    render_manifest.add_argument("--out", required=True, help="diretório de saída do manifest")
+    render_manifest.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    render_manifest.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    render_manifest.add_argument("--density", default="media", choices=["pouca", "media", "alta"], help="densidade do motion map")
+    render_manifest.add_argument("--motion-map", default=None, help="motion-map.json existente (ex.: já aprovado) a embutir no manifest")
+    render_manifest.add_argument("--sfx-dir", default=None, help="pasta local de SFX (default: assets/sfx do projeto)")
+    render_manifest.set_defaults(func=cmd_render_manifest)
+
+    motion_map = sub.add_parser("motion-map", help="Emite o motion map ou aprova o mapa existente.")
+    motion_map.add_argument("--pack", default=None, help="prompt-pack.json v2.0/v2.1")
+    motion_map.add_argument("--out", default=None, help="diretório de saída do mapa")
+    motion_map.add_argument("--density", default="media", choices=["pouca", "media", "alta"], help="densidade do mapa")
+    motion_map.add_argument("--approve", action="store_true", help="carimba a aprovação humana no mapa")
+    motion_map.add_argument("--map", default=None, help="motion-map.json a aprovar (com --approve)")
+    motion_map.set_defaults(func=cmd_motion_map)
+
+    sfx_plan = sub.add_parser("sfx-plan", help="Emite o plano de SFX a partir do motion map.")
+    sfx_plan.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    sfx_plan.add_argument("--motion-map", default=None, help="motion-map.json (sem ele, deriva do storyboard)")
+    sfx_plan.add_argument("--sfx-dir", default=None, help="pasta local de SFX (default: assets/sfx do projeto)")
+    sfx_plan.add_argument("--out", default=None, help="diretório de saída do plano")
+    sfx_plan.set_defaults(func=cmd_sfx_plan)
+
+    aprendizado = sub.add_parser("aprendizado", help="Caderno de aprendizado: listar, registrar, promover.")
+    aprendizado.add_argument("--notebook", default=None, help="aprendizado.md do canal (default: ./aprendizado.md)")
+    aprendizado.add_argument("--list", action="store_true", help="lista regras ativas e correções (padrão)")
+    aprendizado.add_argument("--add", action="store_true", help="registra uma correção (exige --scene, --wrong, --changed)")
+    aprendizado.add_argument("--scene", type=int, default=0, help="cena da correção")
+    aprendizado.add_argument("--wrong", default=None, help="o que estava errado")
+    aprendizado.add_argument("--changed", default=None, help="o que mudou")
+    aprendizado.add_argument("--promote", default=None, help="id da correção a promover (ex.: C1)")
+    aprendizado.add_argument("--rule", default=None, help="texto da regra permanente (com --promote)")
+    aprendizado.set_defaults(func=cmd_aprendizado)
+
+    word_srt = sub.add_parser("word-srt", help="SRT por palavra: medido (faster-whisper) ou estimado.")
+    word_srt.add_argument("--audio", required=True, help="áudio da narração (mp3/wav)")
+    word_srt.add_argument("--text", default=None, help="texto da narração (inline)")
+    word_srt.add_argument("--text-file", default=None, help="arquivo com o texto da narração")
+    word_srt.add_argument("--start", type=float, default=0.0, help="início do segmento em segundos")
+    word_srt.add_argument("--model", default="tiny", help="modelo faster-whisper (tiny|base|small)")
+    word_srt.add_argument("--out", required=True, help="arquivo .srt de saída")
+    word_srt.set_defaults(func=cmd_word_srt)
+
+    muse_render = sub.add_parser("muse-render", help="Valida os assets do manifest e monta o vídeo (exige --approve para montar).")
+    muse_render.add_argument("--manifest", required=True, help="render-manifest.json")
+    muse_render.add_argument("--assets-dir", required=True, help="pasta com os assets devolvidos pelo agente")
+    muse_render.add_argument("--out", default=None, help="diretório de saída do vídeo (default: out/render)")
+    muse_render.add_argument("--approve", action="store_true", help="aprovação humana: monta o vídeo (V09)")
+    muse_render.set_defaults(func=cmd_muse_render)
     return parser
 
 

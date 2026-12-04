@@ -40,15 +40,29 @@ from dark_video_generator.stages import (
     build_broll_checks,
     build_code_animation,
     build_ffmetadata,
+    build_motion_map,
     build_publish_pack,
+    build_render_manifest,
+    build_sfx_plan,
     build_storyboard,
     chunk_narration,
+    estimate_word_timings,
+    build_word_srt,
     generate_srt,
     is_self_contained,
+    load_design,
+    load_notebook,
+    manifest_to_json,
+    motion_map_to_json,
+    motion_map_to_markdown,
     music_manifest,
     plan_visuals,
     select_story,
+    sfx_plan_to_json,
     storyboard_to_markdown,
+    validate_design,
+    validate_motion_map,
+    word_srt_note,
 )
 from dark_video_generator.stages.ingest import validate_or_raise
 from dark_video_generator.stages.music import music_manifest as _music_manifest
@@ -56,7 +70,7 @@ from dark_video_generator.stages.narration import narration_plan_markdown
 from dark_video_generator.stages.visuals import visuals_plan_markdown
 from dark_video_generator.stages.assembly import assembly_plan_markdown
 
-STAGE_ORDER = ["story-selection", "ingest", "storyboard", "narration", "visuals", "music", "assembly", "publish"]
+STAGE_ORDER = ["story-selection", "ingest", "storyboard", "motion-map", "narration", "visuals", "music", "sfx", "assembly", "publish"]
 
 logger = get_logger(__name__)
 
@@ -88,11 +102,27 @@ class Pipeline:
         approve: bool = False,
         style: str = "documentary-illustrated",
         story_candidates: list | None = None,
+        design_path: str | None = None,
+        aprendizado_path: str | None = None,
+        sfx_dir: str | None = None,
     ) -> PipelineResult:
         validate_or_raise(pack)
         styles = load_styles_config(os.path.join(_project_root(), "config", "styles.yaml"))
         validate_style_name(style, styles)
         style_prefix = str((styles.get(style) or {}).get("image_prompt_prefix", ""))
+        # design.md do canal está acima do preset (specs/STYLES.md § design.md).
+        design = None
+        if design_path:
+            design = load_design(design_path)
+            design_errors = validate_design(design)
+            if design_errors:
+                raise ValueError("design.md inválido: " + "; ".join(design_errors))
+            if design.image_prompt_prefix:
+                style_prefix = design.image_prompt_prefix
+        # Caderno de aprendizado: lê as regras ativas do canal (specs/APRENDIZADO.md).
+        notebook_path = aprendizado_path or os.path.join(out_dir, "aprendizado.md")
+        notebook = load_notebook(notebook_path)
+        active_rules = notebook.active_rules()
         stages: list[StageResult] = []
         artifacts: dict[str, str] = {}
         blocked = False
@@ -102,7 +132,15 @@ class Pipeline:
             stages.append(StageResult("story-selection", "ok", rationale))
             self.metrics.increment("stage:story-selection")
 
-        stages.append(StageResult("ingest", "ok", "prompt pack v2.0 válido e aprovado (V01)"))
+        stages.append(
+            StageResult(
+                "ingest",
+                "ok",
+                "prompt pack v2.0 válido e aprovado (V01)"
+                + (f"; aprendizado: {len(active_rules)} regra(s) ativa(s) do canal"
+                   if active_rules else ""),
+            )
+        )
         self.metrics.increment("stage:ingest")
 
         storyboard = build_storyboard(pack, style_prefix=style_prefix)
@@ -124,6 +162,24 @@ class Pipeline:
                 if not is_self_contained(html):
                     raise ValueError(f"animação por código da cena {item.scene_index + 1} não é autocontida (V16)")
                 artifacts[item.code_animation_file] = _write(out_dir, item.code_animation_file, html)
+
+        # Motion map (v0.2.0): artefato próprio, sempre não aprovado — a
+        # aprovação é humana, nunca automática (specs/MOTION_MAP.md).
+        motion_map = build_motion_map(pack, storyboard)
+        motion_errors = validate_motion_map(motion_map, pack)
+        if motion_errors:
+            raise ValueError("motion map inválido: " + "; ".join(motion_errors))
+        stages.append(
+            StageResult(
+                "motion-map",
+                "plano",
+                f"mapa de motion com {sum(len(s.events) for s in motion_map.scenes)} eventos "
+                f"(densidade {motion_map.density}); NÃO aprovado — aprovar antes de renderizar",
+            )
+        )
+        self.metrics.increment("stage:motion-map")
+        artifacts["motion-map.md"] = _write(out_dir, "motion-map.md", motion_map_to_markdown(motion_map))
+        artifacts["motion-map.json"] = _write(out_dir, "motion-map.json", motion_map_to_json(motion_map))
 
         chunks = chunk_narration(pack, self.elevenlabs_config)
         cost = estimate_elevenlabs_cost(pack.total_chars, self.elevenlabs_config)
@@ -153,6 +209,18 @@ class Pipeline:
             out_dir, "narracao-plano.md", narration_plan_markdown(pack, chunks)
         )
         artifacts["narracao.srt"] = _write(out_dir, "narracao.srt", generate_srt(chunks))
+        # SRT por palavra (v0.2.0): divisão proporcional a partir das durações
+        # estimadas — ESTIMADO, nunca medido (specs/RENDER.md §5).
+        word_timings = []
+        for chunk in chunks:
+            word_timings.extend(
+                estimate_word_timings(chunk.text, chunk.start_sec, chunk.estimated_sec)
+            )
+        word_srt, _measured = build_word_srt(word_timings)
+        artifacts["narracao-palavras.srt"] = _write(out_dir, "narracao-palavras.srt", word_srt)
+        artifacts["narracao-palavras.NOTA.md"] = _write(
+            out_dir, "narracao-palavras.NOTA.md", word_srt_note(measured=False)
+        )
         artifacts["custo.json"] = _write(
             out_dir,
             "custo.json",
@@ -190,6 +258,34 @@ class Pipeline:
         stages.append(StageResult("music", "plano", "manifesto de trilha original; alvo -14 LUFS"))
         self.metrics.increment("stage:music")
         artifacts["musica.json"] = _write(out_dir, "musica.json", json.dumps(music, indent=2, ensure_ascii=False))
+
+        # Plano de SFX (v0.2.0): um som por movimento do mapa (specs/SFX.md).
+        sfx_plan = build_sfx_plan(
+            pack,
+            motion_map=motion_map,
+            sfx_dir=sfx_dir or os.path.join(_project_root(), "assets", "sfx"),
+        )
+        stages.append(
+            StageResult(
+                "sfx",
+                "plano",
+                f"{len(sfx_plan.events)} eventos de SFX "
+                f"({sum(1 for e in sfx_plan.events if e.source == 'local')} locais, "
+                f"{sum(1 for e in sfx_plan.events if e.source == 'pendente')} pendentes); "
+                f"nível -18 dB, nunca sobre a narração",
+            )
+        )
+        self.metrics.increment("stage:sfx")
+        artifacts["sfx-plan.json"] = _write(out_dir, "sfx-plan.json", sfx_plan_to_json(sfx_plan))
+
+        # Render manifest (v0.2.0): o contrato do provedor Muse (specs/MUSE_PROVIDER.md).
+        manifest = build_render_manifest(
+            pack, storyboard, motion_map=motion_map, sfx_plan=sfx_plan,
+            style=style, design=design,
+        )
+        artifacts["render-manifest.json"] = _write(
+            out_dir, "render-manifest.json", manifest_to_json(manifest)
+        )
 
         if not dry_run and not approve:
             blocked = True

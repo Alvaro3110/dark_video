@@ -126,6 +126,31 @@ arquivo fica enxuto).
   dark_video_generator.serve`); chama o CLI/pipeline existente, não
   reescreve o motor. Ver `specs/UI.md`.
 
+## 10c. Anotações — v0.2.0 Provedor Muse + backlog P1 (2026-12-04)
+
+Detalhe em `specs/MUSE_PROVIDER.md`, `specs/MOTION_MAP.md`,
+`specs/APRENDIZADO.md`, `specs/SFX.md`, `specs/RENDER.md` §5–§6 e
+`docs/PROVIDERS-LOCAIS.md` (este arquivo fica enxuto).
+
+- **Provedor Muse:** o motor emite `render-manifest.json` por vídeo
+  (prompts exatos, narração, motion map, SFX, design) e o CLI
+  `muse-render` valida os assets devolvidos pelo agente, monta com
+  ffmpeg, queima legendas, normaliza loudness (-14 LUFS, duas passadas)
+  e audita. O CLI Python NUNCA chama os modelos do Muse diretamente.
+  Sem `--approve`, só valida. Motion map não aprovado bloqueia a render.
+- **Backlog P1 do estudo Viccari/Leite:** motion map como artefato
+  próprio com gate de aprovação; caderno de aprendizado por canal
+  (`aprendizado.md`, candidato a V18 — proposta, não regra ativa);
+  plano de SFX por evento (pasta local primeiro, −18 dB, nunca sobre a
+  narração); `design.md` por canal acima dos presets; SRT por palavra
+  (medido com faster-whisper quando instalado, estimado por divisão
+  proporcional quando não — sempre rotulado).
+- **Provedores locais verificados de fato:** Piper TTS pt-BR funciona
+  (`pt_BR-faber-medium`, voz neural, US$ 0,00 — ouvir 1 cena antes de
+  adotar como narração final); faster-whisper funciona com o fix
+  `av==13.1.0` (o `av` 19 padrão quebra); espeak não é voz aceitável
+  para YouTube. ElevenLabs continua sendo a primeira opção de narração.
+
 ## 11. O que o agente nunca faz sem pedir
 
 - Montar ou publicar sem `--approve` e revisão humana (V09).

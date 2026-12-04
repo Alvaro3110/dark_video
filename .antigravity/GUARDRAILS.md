@@ -1,11 +1,13 @@
-# GUARDRAILS — V01–V17
+# GUARDRAILS — V01–V17 (+ V18 proposta)
 
 > Regras que viram verificação do `@verifier` em cada fase.
 > Violação aberta = Gate reprovado, mesmo que o resto passe.
 > V13–V14 nasceram da pesquisa de produção de 2026-12-04
 > (ver `docs/RESEARCH.md` §2); V15–V16, da pesquisa Antigravity 2.0
 > v0.1.3: V17 (orçamento — custo estimado acima de `budget_usd` exige --approve).
-> de 2026-12-04 (ver `docs/RESEARCH.md` §6).
+> de 2026-12-04 (ver `docs/RESEARCH.md` §6). **V18 é proposta da v0.2.0**
+> (caderno de aprendizado — ver `specs/APRENDIZADO.md`): enquanto for
+> proposta, o verifier não a cobra.
 
 | ID | Regra | Como o verifier comprova |
 |---|---|---|
@@ -26,6 +28,7 @@
 | V15 | B-roll verificado no timestamp: todo clipe precisa de registro do que está na tela naquele segundo, se combina com a narração e qual a fonte/licença | `validate_broll_checks()` — nenhum item sem verificação passa; `tests/test_broll_verification.py` |
 | V16 | Animação por código autocontida e offline: HTML sem URL externa, sem `<script src>`, sem `<link>`, sem `<img>` | `is_self_contained()` — HTML que referencia asset externo é reprovado; `tests/test_code_visuals.py` |
 | V17 | **Orçamento.** Execução real com custo estimado acima de `budget_usd` (`config/costs.yaml`, default US$ 5,00) exige `--approve` e imprime a estimativa antes; dry-run sempre imprime a estimativa | `cost_ledger.check_budget()`; acima do orçamento sem `--approve` = montagem e publicação bloqueadas; `tests/test_costs.py` |
+| V18 (proposta) | **Caderno de aprendizado (PROPOSTA — não é regra ativa).** Toda correção humana de um vídeo é registrada em `aprendizado.md` (data, cena, o que mudou); correção só vira regra permanente por decisão humana explícita (`aprendizado --promote`); o pipeline lê as regras ativas na próxima execução e as lista. Enquanto for proposta, o verifier não a cobra. | `specs/APRENDIZADO.md`; `tests/test_aprendizado.py` |
 
 Base de políticas do YouTube: `dark-script-engine/specs/YOUTUBE_POLICIES.md`
 (verificar valores oficiais antes de se inscrever no YPP).

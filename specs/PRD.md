@@ -1,15 +1,22 @@
 # PRD — Gerador de Vídeo Dark · Documentário Longo
 
-> v0.1.0 — 2026-12-04. Fonte da verdade do produto. O detalhe de cada área vive
-> na spec própria (ver mapa abaixo); este arquivo não repete o conteúdo delas.
+> v0.2.0 — 2026-12-04. O motor produz vídeos prontos de ponta a ponta
+> com o provedor Muse (manifest + `muse-render`) — ver `specs/MUSE_PROVIDER.md`.
+> O detalhe de cada área vive na spec própria (ver mapa abaixo); este
+> arquivo não repete o conteúdo delas.
 
 ## 1. O que é
 
 Ferramenta em Python que transforma um **prompt pack v2.0** do dark-script-engine
 em um **plano completo de documentário longo** (storyboard, narração ElevenLabs,
-visuais, música, montagem ffmpeg e pacote de publicação). Consome os contratos
-de `dark-script-engine/specs/API_CONTRACT.md` e espelha o padrão híbrido de
-provedores do `ai-video-factory`. Não modifica nenhum dos dois projetos.
+visuais, música, montagem ffmpeg e pacote de publicação) — e, com o
+**provedor Muse** (v0.2.0), em um **vídeo pronto para o YouTube**: o motor
+emite o `render-manifest.json`, o agente gera a mídia com as ferramentas
+do Muse, e o motor valida, monta, queima legendas, normaliza loudness
+e audita. O CLI Python nunca chama os modelos do Muse diretamente.
+Consome os contratos de `dark-script-engine/specs/API_CONTRACT.md` e
+espelha o padrão híbrido de provedores do `ai-video-factory`. Não
+modifica nenhum dos dois projetos.
 
 ## 2. Formato-alvo
 
@@ -32,14 +39,19 @@ provedores do `ai-video-factory`. Não modifica nenhum dos dois projetos.
 | R06 | Pacote de publicação honesto (títulos, descrição, checklist V01–V16) | `specs/YOUTUBE_PUBLISH.md` |
 | R07 | Dry-run honesto: nada produzido de fato, nada afirmado como pronto | `specs/PIPELINE.md` |
 | R08 | Nenhuma chave real no repo; custo estimado antes da produção real | `docs/COSTS.md` |
+| R09 | Provedor Muse: render manifest por vídeo + `muse-render` que valida assets, monta com ffmpeg, queima legendas, normaliza loudness e audita | `specs/MUSE_PROVIDER.md`, `stages/muse_render.py` |
+| R10 | Motion map, plano de SFX, caderno de aprendizado, design.md por canal e SRT por palavra (medido ou estimado, sempre rotulado) | `specs/MOTION_MAP.md`, `specs/SFX.md`, `specs/APRENDIZADO.md`, `specs/STYLES.md`, `specs/RENDER.md` §5 |
 
-## 4. Fora de escopo (v0.1.0)
+## 4. Fora de escopo (v0.2.0)
 
 Publicação automática no YouTube, download do MP4 final, produção real de
-imagem/vídeo por IA (stubs), edição no editor web de qualquer ferramenta.
+imagem/vídeo por IA dentro do CLI Python (stubs honestos — a mídia vem do
+agente, via manifest), edição no editor web de qualquer ferramenta.
 
 ## 5. Mapa das specs
 
 - `ARCHITECTURE.md` — módulos e dependências. `PIPELINE.md` — ordem dos estágios.
 - `ELEVENLABS.md` — narração. `VISUALS.md` — imagens/B-roll. `RENDER.md` — ffmpeg.
 - `YOUTUBE_PUBLISH.md` — publicação. `DATA_MODEL.md` — modelos. `API_CONTRACT.md` — contratos.
+- `MUSE_PROVIDER.md` — render manifest + `muse-render` (v0.2.0). `MOTION_MAP.md` — mapa de motion.
+- `SFX.md` — plano de efeitos sonoros. `APRENDIZADO.md` — caderno de aprendizado (V18 proposta).

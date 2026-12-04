@@ -4,15 +4,15 @@
 
 ## O que é
 
-Gerador de Vídeo Dark — Documentário Longo (Python, CLI, v0.1.2): transforma um prompt pack v2.0 do dark-script-engine no plano completo de um documentário longo (10–12 min, 16:9) ou Shorts (60 s, 9:16), com narração ElevenLabs first-class. Em dry-run, só planos e estimativas — nada é produzido de fato.
+Gerador de Vídeo Dark — Documentário Longo (Python, CLI, v0.2.0): transforma um prompt pack v2.0 do dark-script-engine no plano completo de um documentário longo (10–12 min, 16:9) ou Shorts (60 s, 9:16), com narração ElevenLabs first-class. Em dry-run, só planos e estimativas — nada é produzido de fato. Com o provedor Muse (v0.2.0), produz o vídeo pronto: `render-manifest.json` + `muse-render --approve`.
 
 ## Mapa do projeto
 
 - `AGENTS.md` — resumo para agentes. `.antigravity/` — HARNESS, GUARDRAILS
-  (V01–V16), SWARM, rules, prompts `fase-00.md` … `fase-06.md`, subagents.
+  (V01–V17 + V18 proposta), SWARM, rules, prompts `fase-00.md` … `fase-06.md`, subagents.
 - `specs/` — fonte da verdade (PRD, PIPELINE, ELEVENLABS, VISUALS, RENDER,
   YOUTUBE_PUBLISH, DATA_MODEL, API_CONTRACT, STYLES, CODE_VISUALS,
-  TRANSCRIPT_SKILL). Se não está em `specs/`, não implementa.
+  TRANSCRIPT_SKILL, MUSE_PROVIDER, MOTION_MAP, SFX, APRENDIZADO). Se não está em `specs/`, não implementa.
 - `src/dark_video_generator/` — `pipeline.py`, `cli.py`, `providers/` (ElevenLabs principal, Google TTS fallback, imagem/vídeo stubs), `stages/` (7 estágios). `config/providers.yaml` — taxas e limites (com `verified_at`).
 - `examples/` — brief, prompt pack v2.0 válido (Fraga/Soros 1997), storyboard,
   script ffmpeg (plano). `templates/` — storyboard, narração, checklists.
@@ -30,7 +30,8 @@ Gerador de Vídeo Dark — Documentário Longo (Python, CLI, v0.1.2): transforma
 ## Regras que nunca podem ser quebradas
 
 - Pack reprovado ou sem divulgação de IA é recusado (V01/V06); sem `--approve`,
-  montagem e publicação ficam bloqueadas (V09).
+  montagem e publicação ficam bloqueadas (V09); motion map não aprovado
+  bloqueia o `muse-render --approve`.
 - Chave ElevenLabs só no `.env` (nunca no código, docs ou chat); uma só voz de
   narrador por canal (V02/V04); custo estimado antes de produzir (V10).
 - Só visuais licenciados e só música original ou licenciada (V03/V08); nada de

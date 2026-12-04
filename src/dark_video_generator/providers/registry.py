@@ -13,6 +13,7 @@ from dark_video_generator.providers.base import BaseProvider, ProviderNotAvailab
 from dark_video_generator.providers.elevenlabs import ElevenLabsProvider
 from dark_video_generator.providers.google_tts import GoogleTTSProvider
 from dark_video_generator.providers.image import ImageProvider
+from dark_video_generator.providers.piper_tts import PiperTTSProvider
 from dark_video_generator.providers.video import VideoProvider
 
 
@@ -55,11 +56,14 @@ class ProviderRegistry:
 def default_registry(
     elevenlabs_config: ElevenLabsConfig | None = None,
     google_api_key: str | None = None,
+    piper_voice_model: str | None = None,
 ) -> ProviderRegistry:
-    """Registry padrão: ElevenLabs (narração principal) + Google TTS (fallback)."""
+    """Registry padrão: ElevenLabs (narração principal) + Google TTS (fallback)
+    + Piper local (opcional, sem chave — ver docs/PROVIDERS-LOCAIS.md)."""
     registry = ProviderRegistry()
     registry.register(ElevenLabsProvider(config=elevenlabs_config))
     registry.register(GoogleTTSProvider(api_key=google_api_key))
+    registry.register(PiperTTSProvider(voice_model=piper_voice_model))
     registry.register(ImageProvider(api_key=google_api_key))
     registry.register(VideoProvider(api_key=google_api_key))
     return registry
