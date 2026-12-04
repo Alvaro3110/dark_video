@@ -1,5 +1,12 @@
 # PIPELINE — ordem dos estágios
 
+> v0.3.0 — 2026-12-04. Novos estágios utilitários do estudo
+> @hollyfield.ia: transcrição local (Whisper), Shorts a partir do longo,
+> HyperFrames (HTML → MP4), polimento de talking-head e mapa de ritmo.
+> Detalhe em `specs/WHISPER.md`, `specs/SHORTS.md`,
+> `specs/HYPERFRAMES.md`, `specs/TALKING_HEAD.md`, `specs/RHYTHM.md`
+> e `docs/VIDEO_SKILLS.md`.
+>
 > v0.2.0 — 2026-12-04. O pipeline emite o motion map, o plano de SFX
 > e o render manifest (contrato do provedor Muse) em todo `plan`, e o
 > SRT por palavra (estimado por padrão). Detalhe em `specs/MUSE_PROVIDER.md`,
@@ -25,6 +32,11 @@
 | 5c | Render manifest | `stages/muse_render.py` | pack + storyboard + mapa + SFX + design → contrato do provedor Muse (`out/render-manifest.json`) |
 | 6 | Montagem | `stages/assembly.py` | storyboard → script ffmpeg + ffmetadata + pré-visualização da abertura (plano, não executado) |
 | 7 | Publicação | `stages/publish.py` | pack → publish-pack.json (títulos, descrição, checklist V01–V17) |
+| 3b | Transcrição local | `stages/whisper_transcribe.py` | áudio real → transcrição com timestamps por palavra (CLI `transcribe`); alimenta o SRT por palavra medido (sem faster-whisper, erro claro — nunca finge) |
+| 4b | HyperFrames | `stages/hyperframes.py` | HTML autocontido (V16) → MP4 via Chromium headless + ffmpeg (captura de frames) |
+| 6a | Talking-head | `stages/talking_head.py` | gravação bruta → plano de polimento (silêncios, legendas, pulso de zoom) |
+| 6b | Ritmo | `stages/rhythm.py` | vídeo de referência local → mapa de cortes (só números) aplicado à montagem |
+| 8 | Shorts | `stages/shorts.py` | vídeo longo + pack + SRT → Shorts 9:16 ≤ 60 s (CLI `shorts`, `--approve` executa) |
 
 ## Regras
 

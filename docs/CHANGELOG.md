@@ -1,5 +1,66 @@
 # CHANGELOG — Gerador de Vídeo Dark
 
+## v0.3.0 — 2026-12-04 — Utilitários de edição (estudo @hollyfield.ia)
+
+- **Origem:** post do Instagram @hollyfield.ia com 10 repositórios de
+  edição de vídeo com o Claude. Os slides mostram só nomes de exibição
+  (sem owner/repo) — nenhuma URL de GitHub foi inventada; o catálogo
+  em `docs/VIDEO_SKILLS.md` mapeia cada conceito ao estágio do motor
+  + notas de segurança/licença.
+- **Whisper (transcrição local):** estágio `stages/whisper_transcribe.py`
+  + CLI `transcribe` — timestamps por segmento e por palavra, saída
+  alimenta o `word_srt`. `faster-whisper` NÃO está instalado nesta VM
+  (verificado 2026-12-04); sem ele, erro claro com o comando de
+  instalação — nunca finge transcrever. Spec `specs/WHISPER.md`.
+- **Shorts:** estágio `stages/shorts.py` + CLI `shorts` — capítulos do
+  pack viram cortes 9:16 ≤ 60 s (crop central, legendas queimadas do
+  SRT, loudnorm -14 LUFS); sem `--approve`, só plano (V09). Spec
+  `specs/SHORTS.md`.
+- **HyperFrames:** estágio `stages/hyperframes.py` — HTML autocontido
+  (V16) vira MP4 via Chromium headless (playwright-core + headless
+  shell já presentes na VM) + ffmpeg. Spec `specs/HYPERFRAMES.md`.
+- **Talking-head (padrão Ghost Editor):** estágio
+  `stages/talking_head.py` — remoção de silêncios, legendas queimadas,
+  pulso de zoom sutil (1,00–1,05). Nunca corta palavra. Spec
+  `specs/TALKING_HEAD.md`.
+- **Texto cinético:** 3 presets no motion map (`pop-palavra`,
+  `destaque`, `slide-in`), máx. 1 por cena. Ver `specs/MOTION_MAP.md` §6.
+- **Mapa de ritmo (padrão MotionClone):** estágio `stages/rhythm.py` —
+  detecta os cortes de um vídeo de referência local e aplica o ritmo
+  (só números saem da referência, V03). Spec `specs/RHYTHM.md`.
+- **Three.js offline:** `templates/threejs-scene.html` + build r170
+  vendado em `templates/vendor/three.module.min.js` (MIT, por npm) —
+  nenhuma CDN em runtime; V16 passa. A única URL do build (constante
+  de namespace XML) foi reescrita como concatenação, sem mudar o valor.
+- **YT-DLP não implementado (bloqueado):** download ao vivo do YouTube
+  está bloqueado nesta VM (proxy/SSL); só o caminho de ingestão está
+  documentado em `docs/VIDEO_SKILLS.md` (humano entrega o arquivo local).
+- **Correção:** `align_measured_to_script` preservava o flag `measured`
+  como sempre-True; agora preserva o flag de origem (stub continua
+  marcado como não medido).
+- **Guardrail novo:** nenhum. V19–V20 já cobrem personagem travado e
+  uma só camada de áudio; nada aqui pediu regra nova.
+- **Verificação:** suíte completa passando (ver relatório da fase) +
+  smoke end-to-end sintético (`tests/test_smoke_v03.py`): transcrever
+  (stub) + cortar + montar Shorts + ritmo + HyperFrames + talking-head.
+
+## v0.2.0 — 2026-12-04 — Provedor Muse, motion map, aprendizado, SFX e guardrails V19–V20
+
+- **Provedor Muse:** `render-manifest.json` + `muse-render` (spec
+  `specs/MUSE_PROVIDER.md`); TTS local Piper como opção
+  (`docs/PROVIDERS-LOCAIS.md`); estágios novos `motion_map`,
+  `aprendizado`, `sfx`, `design`, `word_srt`, `muse_render`; painel
+  preparado para Vercel (`api/_lib.py`, `vercel.json`) — preparo só,
+  sem deploy. **151 testes passando** (venv próprio do projeto).
+- **Guardrails novos (boas práticas do Short do Paganoto):** V19
+  (personagem travado — retrato de referência aprovado antes das
+  cenas e usado como imagem de entrada em todas as gerações) e V20
+  (uma só camada de áudio por vez — com narração, clipes mudos; com
+  áudio nativo, sem narração). Nasceram da correção do Short do
+  Paganoto (v2, 2026-12-04): na v1 o personagem mudava de cena em
+  cena e a narração brigava com o áudio dos clipes; a v2 refez as
+  6 cenas com a referência travada e só narração, e ficou certa.
+
 ## v0.1.3 — 2026-12-04 — Slides → vídeo, custos e painel web
 
 - Inspiração (método, não dados): post de Pedro Burgos (LinkedIn,

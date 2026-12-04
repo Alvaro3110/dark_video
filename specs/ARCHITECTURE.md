@@ -13,6 +13,8 @@ src/dark_video_generator/
 ├── cli.py               # plan | generate | audit | check-providers | check-ffmpeg | cost-estimate
 ├── providers/           # base.py, registry.py, elevenlabs.py, google_tts.py, image.py, video.py
 ├── stages/              # ingest, storyboard, narration, visuals, music, assembly, publish
+│                        # + whisper_transcribe, shorts, hyperframes, talking_head, rhythm (v0.3.0)
+├── scripts/             # hyperframes_capture.mjs (Node + playwright-core, captura de frames)
 └── observability/       # logging.py, cost.py, metrics.py
 ```
 

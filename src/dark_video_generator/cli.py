@@ -11,6 +11,8 @@ validação/conformidade ou bloqueio por falta de aprovação, 2 erro de uso):
   sfx-plan       --pack <pack> [--motion-map <map>] [--sfx-dir <dir>] [--out out/]
   aprendizado    --notebook <aprendizado.md> [--list | --add | --promote C1 --rule "..."]
   word-srt       --audio <audio> --text-file <txt> --out <srt> [--model tiny]
+  transcribe     --audio <audio.mp3|video.mp4> --out <dir> [--model tiny] [--language pt] [--text-file <txt>]
+  shorts         --video <longo.mp4> --pack <pack> --srt <narracao.srt> --out <dir> [--max-sec 60] [--approve]
   slides         --deck <deck.pptx|pasta|deck.pdf> --out out/ [--aspect 16:9|9:16]
   cost-report    [--format md|json] [--currency USD|BRL] [--out out/cost-report.md]
   story-select   --table <tabela.json>   (compara views/dia de uploads recentes; tabela humana)
@@ -77,20 +79,27 @@ from dark_video_generator.stages import (
     new_notebook,
     notebook_to_markdown,
     parse_deck,
+    plan_shorts,
     promote_correction,
+    render_shorts,
     run_muse_render,
     save_notebook,
     select_story,
     sfx_plan_to_json,
     sfx_plan_to_markdown,
+    shorts_ffmpeg_script,
+    shorts_plan_to_dict,
+    shorts_plan_to_markdown,
     slide_plan_to_ffmpeg,
     slide_plan_to_json,
     slide_plan_to_markdown,
     slide_plan_to_srt,
+    transcribe_audio,
     transcribe_word_timings,
     validate_design,
     validate_motion_map,
     word_srt_note,
+    write_transcription_files,
 )
 from dark_video_generator.stages.ingest import PackValidationError, validate_pack
 from dark_video_generator.stages.muse_render import pack_snapshot
@@ -653,6 +662,94 @@ def cmd_word_srt(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_transcribe(args: argparse.Namespace) -> int:
+    """Transcrição local com timestamps por palavra (faster-whisper)."""
+    if not os.path.exists(args.audio):
+        print(f"Erro: áudio não encontrado: {args.audio}", file=sys.stderr)
+        return 2
+    text = ""
+    if args.text_file:
+        try:
+            with open(args.text_file, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError as exc:
+            print(f"Erro: {exc}", file=sys.stderr)
+            return 2
+    try:
+        transcription = transcribe_audio(args.audio, model=args.model, language=args.language)
+    except FileNotFoundError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    paths = write_transcription_files(transcription, args.out, script_text=text)
+    print(f"Transcrição pronta: {paths['json']}")
+    print(f"  Fonte: {transcription.source} · modelo: {transcription.model} · "
+          f"idioma: {transcription.language}")
+    print(f"  Segmentos: {len(transcription.segments)} · "
+          f"origem dos tempos: {'MEDIDO' if transcription.measured else 'STUB (não medido)'}")
+    print(f"  SRT por segmento: {paths['srt']}")
+    if "word_srt" in paths:
+        print(f"  SRT por palavra: {paths['word_srt']} (texto do roteiro, tempos medidos)")
+        print(f"  Nota de origem: {paths['word_srt_note']}")
+    return 0
+
+
+def cmd_shorts(args: argparse.Namespace) -> int:
+    """Vídeo longo vira Shorts verticais 9:16 (capítulos do pack viram cortes)."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    if not os.path.exists(args.video):
+        print(f"Erro: vídeo não encontrado: {args.video}", file=sys.stderr)
+        return 2
+    srt_text = ""
+    if args.srt:
+        try:
+            with open(args.srt, encoding="utf-8") as f:
+                srt_text = f.read()
+        except FileNotFoundError as exc:
+            print(f"Erro: {exc}", file=sys.stderr)
+            return 2
+    try:
+        cuts = plan_shorts(pack, srt_text, max_sec=args.max_sec)
+    except ValueError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "shorts-plan.md"), "w", encoding="utf-8") as f:
+        f.write(shorts_plan_to_markdown(cuts, args.video, args.max_sec))
+    with open(os.path.join(args.out, "shorts-plan.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(shorts_plan_to_dict(cuts, args.video, args.max_sec), indent=2, ensure_ascii=False))
+    with open(os.path.join(args.out, "ffmpeg-plano-shorts.sh"), "w", encoding="utf-8") as f:
+        f.write(shorts_ffmpeg_script(cuts, args.video, args.srt or "", args.out, args.max_sec))
+    print(f"Plano de Shorts pronto (dry-run): {len(cuts)} Shorts, máx. {args.max_sec}s cada")
+    for cut in cuts:
+        mid = " — ATENÇÃO: corte no meio da fala" if cut.split_mid_sentence else ""
+        print(f"  Short {cut.index + 1}: {cut.title} · {cut.start_sec:.0f}s–{cut.end_sec:.0f}s "
+              f"({cut.duration_sec:.0f}s){mid}")
+    print(f"  Artefatos em: {args.out.rstrip('/')}/ (shorts-plan.md, shorts-plan.json, ffmpeg-plano-shorts.sh)")
+    if not args.approve:
+        print("Nenhum MP4 foi produzido (dry-run) — rode com --approve para cortar.")
+        return 0
+    try:
+        report = render_shorts(cuts, args.video, srt_text, args.out)
+    except (RuntimeError, FileNotFoundError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    with open(os.path.join(args.out, "shorts-report.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(report, indent=2, ensure_ascii=False))
+    print("Shorts cortados:")
+    for item in report["shorts"]:
+        print(f"  {item['file']} · {item['measured_sec']}s · "
+              f"{'dentro do limite' if item['within_limit'] else 'ACIMA DO LIMITE'}")
+    print(f"  Relatório em: {os.path.join(args.out, 'shorts-report.json')}")
+    return 0
+
+
 def cmd_muse_render(args: argparse.Namespace) -> int:
     """Valida os assets do manifest e, com --approve, monta o vídeo."""
     try:
@@ -808,6 +905,21 @@ def build_parser() -> argparse.ArgumentParser:
     word_srt.add_argument("--out", required=True, help="arquivo .srt de saída")
     word_srt.set_defaults(func=cmd_word_srt)
 
+    transcribe = sub.add_parser("transcribe", help="Transcrição local com timestamps por palavra (faster-whisper).")
+    transcribe.add_argument("--audio", required=True, help="áudio ou vídeo com áudio")
+    transcribe.add_argument("--out", required=True, help="diretório de saída")
+    transcribe.add_argument("--model", default="tiny", help="modelo faster-whisper (default: tiny)")
+    transcribe.add_argument("--language", default="pt", help="idioma (default: pt)")
+    transcribe.add_argument("--text-file", default=None, help="texto do roteiro (alinha o SRT por palavra)")
+    transcribe.set_defaults(func=cmd_transcribe)
+    shorts = sub.add_parser("shorts", help="Vídeo longo vira Shorts verticais 9:16 (capítulos do pack viram cortes).")
+    shorts.add_argument("--video", required=True, help="vídeo longo renderizado (.mp4)")
+    shorts.add_argument("--pack", required=True, help="prompt pack aprovado (.json)")
+    shorts.add_argument("--srt", default=None, help="SRT da narração (para cortar no fim de frase)")
+    shorts.add_argument("--out", required=True, help="diretório de saída")
+    shorts.add_argument("--max-sec", type=int, default=60, help="duração máxima por Short (15–90, default: 60)")
+    shorts.add_argument("--approve", action="store_true", help="aprovação humana: executa o corte com ffmpeg (V09)")
+    shorts.set_defaults(func=cmd_shorts)
     muse_render = sub.add_parser("muse-render", help="Valida os assets do manifest e monta o vídeo (exige --approve para montar).")
     muse_render.add_argument("--manifest", required=True, help="render-manifest.json")
     muse_render.add_argument("--assets-dir", required=True, help="pasta com os assets devolvidos pelo agente")

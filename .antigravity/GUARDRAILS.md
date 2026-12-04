@@ -1,11 +1,15 @@
-# GUARDRAILS — V01–V17 (+ V18 proposta)
+# GUARDRAILS — V01–V20 (+ V18 proposta)
 
 > Regras que viram verificação do `@verifier` em cada fase.
 > Violação aberta = Gate reprovado, mesmo que o resto passe.
 > V13–V14 nasceram da pesquisa de produção de 2026-12-04
 > (ver `docs/RESEARCH.md` §2); V15–V16, da pesquisa Antigravity 2.0
-> v0.1.3: V17 (orçamento — custo estimado acima de `budget_usd` exige --approve).
-> de 2026-12-04 (ver `docs/RESEARCH.md` §6). **V18 é proposta da v0.2.0**
+> de 2026-12-04 (ver `docs/RESEARCH.md` §6); V17, do orçamento
+> (v0.1.3: custo estimado acima de `budget_usd` exige --approve).
+> V19–V20 nasceram da correção do Short do Paganoto de 2026-12-04
+> (personagem mudando de cena em cena e narração brigando com o áudio
+> dos clipes): travar o personagem e uma só camada de áudio, para não
+> desperdiçar gerações. **V18 é proposta da v0.2.0**
 > (caderno de aprendizado — ver `specs/APRENDIZADO.md`): enquanto for
 > proposta, o verifier não a cobra.
 
@@ -29,6 +33,8 @@
 | V16 | Animação por código autocontida e offline: HTML sem URL externa, sem `<script src>`, sem `<link>`, sem `<img>` | `is_self_contained()` — HTML que referencia asset externo é reprovado; `tests/test_code_visuals.py` |
 | V17 | **Orçamento.** Execução real com custo estimado acima de `budget_usd` (`config/costs.yaml`, default US$ 5,00) exige `--approve` e imprime a estimativa antes; dry-run sempre imprime a estimativa | `cost_ledger.check_budget()`; acima do orçamento sem `--approve` = montagem e publicação bloqueadas; `tests/test_costs.py` |
 | V18 (proposta) | **Caderno de aprendizado (PROPOSTA — não é regra ativa).** Toda correção humana de um vídeo é registrada em `aprendizado.md` (data, cena, o que mudou); correção só vira regra permanente por decisão humana explícita (`aprendizado --promote`); o pipeline lê as regras ativas na próxima execução e as lista. Enquanto for proposta, o verifier não a cobra. | `specs/APRENDIZADO.md`; `tests/test_aprendizado.py` |
+| V19 | **Personagem travado.** Antes de gerar as cenas de um vídeo, criar e registrar o retrato de referência do personagem principal (mesmo rosto, cabelo, roupa e traço); todas as gerações de vídeo usam essa referência como imagem de entrada, com a mesma descrição do personagem repetida em cada prompt. Nenhuma cena é gerada sem a referência em mãos. | Verificar quadros em ≥3 timestamps (início, meio e fim): o mesmo personagem em todas as cenas; `render-manifest.json` registra o caminho da imagem de referência |
+| V20 | **Uma só camada de áudio por vez.** Com narração, os clipes entram mudos na montagem (áudio nativo descartado). Com áudio nativo dos clipes, não há narração por cima. Misturar narração + áudio nativo só com aprovação humana explícita. | Revisar o plano de montagem/ffmpeg: com narração, nenhum `amix` com áudio de clipe; sem narração, nenhum trilho de narração |
 
 Base de políticas do YouTube: `dark-script-engine/specs/YOUTUBE_POLICIES.md`
 (verificar valores oficiais antes de se inscrever no YPP).

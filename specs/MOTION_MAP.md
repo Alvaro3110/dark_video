@@ -82,6 +82,29 @@ segmento ffmpeg da cena (`zoompan`).
 - Nenhuma cena sem evento de câmera (toda cena tem movimento — nem que
   seja zoom-in lento; still parado é exceção registrada, não padrão).
 
+## 6. Presets de texto cinético (v0.3.0 — conceito 7 do estudo @hollyfield.ia)
+
+Texto cinético é o evento `kind: "text"` do mapa com um preset de
+animação. Três presets (`stages/motion_map.py`, `KINETIC_PRESETS`):
+
+| Preset | Efeito | Uso |
+|---|---|---|
+| `pop-palavra` | Cada palavra "pula" (escala 1,0 → 1,25 → 1,0) ao ser dita, em sincronia com o SRT por palavra | Ênfase numa frase curta (gancho, número) |
+| `destaque` | A palavra-chave ganha fundo amarelo + negrito por 1,5 s | Destacar termo, data ou fonte na tela |
+| `slide-in` | O texto entra deslizando da esquerda (0,4 s) e sai em fade | Título de capítulo ou transição de ideia |
+
+- `kinetic_preset_event(preset, text, at_sec, duration_sec)` devolve
+  o `MotionEvent` de texto com o preset e o CSS correspondente no
+  `description` (o CSS é o que o `hyperframes`/`muse-render` aplica
+  na legenda/overlay). Preset desconhecido = `ValueError`.
+- `build_motion_map(..., kinetic_preset=None)`: quando informado, os
+  eventos de texto das cenas `text-on-screen` usam o preset (em vez
+  do texto estático). Sem preset, nada muda (compatível com v0.2.0).
+- Regra de gosto (Leite): no máximo 1 texto cinético por cena e nunca
+  sobre a narração inteira — cinético é tempero, não legenda. O
+  `validate_motion_map` conta eventos `text` com preset e reprova
+  mais de 1 por cena.
+
 ## 5. CLI
 
 ```

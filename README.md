@@ -41,6 +41,12 @@ python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.jso
 # Pipeline completo — só após revisar o plano e com aprovação humana
 python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/ --approve
 
+# v0.3.0 — utilitários de edição (estudo @hollyfield.ia, ver docs/VIDEO_SKILLS.md)
+# Transcrição local com timestamps por palavra (precisa de faster-whisper instalado)
+python -m dark_video_generator.cli transcribe --audio narracao.mp3 --out out/transcricao --text-file roteiro.txt
+# Vídeo longo vira Shorts 9:16 (dry-run = só plano; --approve corta com ffmpeg)
+python -m dark_video_generator.cli shorts --video longo.mp4 --pack examples/prompt-pack-exemplo.json --srt out/narracao.srt --out out/shorts --approve
+
 # Testes
 python -m pytest -q
 ```
@@ -77,7 +83,7 @@ reescreve o motor. Dry-run por padrão; nada é gasto sem aprovação explícita
 ```
 dark-video-generator/
 ├── AGENTS.md / GEMINI.md / COMO_ABRIR_NO_ANTIGRAVITY.md
-├── .antigravity/        # HARNESS, GUARDRAILS (V01–V17), SWARM, rules, prompts, subagents
+├── .antigravity/        # HARNESS, GUARDRAILS (V01–V20), SWARM, rules, prompts, subagents
 ├── specs/               # fonte da verdade (PRD, PIPELINE, ELEVENLABS, STYLES, CODE_VISUALS, TRANSCRIPT_SKILL, ...)
 ├── config/styles.yaml   # 4 presets de estilo (só Antigravity, sem Claude/ChatGPT/Higgsfield)
 ├── src/dark_video_generator/

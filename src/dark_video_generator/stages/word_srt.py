@@ -119,7 +119,8 @@ def align_measured_to_script(
         if i < len(measured):
             aligned.append(
                 WordTiming(word=word, start_sec=start_sec + measured[i].start_sec,
-                           end_sec=start_sec + measured[i].end_sec, measured=True)
+                           end_sec=start_sec + measured[i].end_sec,
+                           measured=measured[i].measured)
             )
     if len(script_words) > len(measured) and aligned:
         last_end = aligned[-1].end_sec

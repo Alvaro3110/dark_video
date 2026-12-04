@@ -21,6 +21,41 @@ NL = chr(10)
 VALID_DENSITIES = ("pouca", "media", "alta")
 VALID_KINDS = ("graphic", "camera", "text", "transition")
 
+# Presets de texto cinético (v0.3.0 — conceito 7 do estudo @hollyfield.ia).
+# O CSS é o que o hyperframes/muse-render aplica no overlay de texto.
+KINETIC_PRESETS = {
+    "pop-palavra": {
+        "css": ".kinetic{animation:pop .3s ease-out}@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.25)}100%{transform:scale(1)}}",
+        "description": "cada palavra 'pula' (escala 1,0 → 1,25 → 1,0) ao ser dita, em sincronia com o SRT por palavra",
+    },
+    "destaque": {
+        "css": ".kinetic{background:#facc15;color:#0f172a;font-weight:700;padding:0 .2em}",
+        "description": "a palavra-chave ganha fundo amarelo + negrito por 1,5 s",
+    },
+    "slide-in": {
+        "css": ".kinetic{animation:slidein .4s ease-out}@keyframes slidein{from{transform:translateX(-40px);opacity:0}to{transform:translateX(0);opacity:1}}",
+        "description": "o texto entra deslizando da esquerda (0,4 s) e sai em fade",
+    },
+}
+
+
+def list_kinetic_presets() -> list[str]:
+    """Nomes dos presets de texto cinético disponíveis."""
+    return sorted(KINETIC_PRESETS)
+
+
+def kinetic_preset_event(preset: str, text: str, at_sec: float, duration_sec: float = 2.0) -> MotionEvent:
+    """Evento de texto cinético: o texto na tela com o preset de animação."""
+    if preset not in KINETIC_PRESETS:
+        raise ValueError(f"preset cinético desconhecido: '{preset}' (válidos: {', '.join(sorted(KINETIC_PRESETS))})")
+    info = KINETIC_PRESETS[preset]
+    return MotionEvent(
+        at_sec=at_sec,
+        kind="text",
+        description=f"[cinético: {preset}] {text} — {info['description']} · CSS: {info['css']}",
+        duration_sec=duration_sec,
+    )
+
 # tipo visual da cena -> movimento de câmera padrão do mapa
 CAMERA_BY_VISUAL = {
     "map": "zoom-in lento no mapa",
@@ -75,10 +110,17 @@ def build_motion_map(
     pack: PromptPack,
     storyboard: list[StoryboardScene],
     density: str = "media",
+    kinetic_preset: str | None = None,
 ) -> MotionMap:
-    """Constrói o mapa a partir do pack + storyboard (sempre não aprovado)."""
+    """Constrói o mapa a partir do pack + storyboard (sempre não aprovado).
+
+    ``kinetic_preset`` (opcional) aplica um preset de texto cinético
+    aos eventos de texto das cenas ``text-on-screen`` (ver §6 da spec).
+    """
     if density not in VALID_DENSITIES:
         raise ValueError(f"densidade inválida: '{density}' (válidas: {', '.join(VALID_DENSITIES)})")
+    if kinetic_preset is not None and kinetic_preset not in KINETIC_PRESETS:
+        raise ValueError(f"preset cinético desconhecido: '{kinetic_preset}' (válidos: {', '.join(sorted(KINETIC_PRESETS))})")
     rhythm = f"calma, ~150 palavras/min"
     scenes: list[MotionScene] = []
     for item in storyboard:
@@ -105,14 +147,22 @@ def build_motion_map(
             )
         )
         if item.visual_type == "text-on-screen":
-            events.append(
-                MotionEvent(
-                    at_sec=item.start_sec + 1.0,
-                    kind="text",
-                    description=f"Texto na tela: {scene.narration[:60].strip()}",
-                    duration_sec=4.0,
+            if kinetic_preset is not None:
+                events.append(kinetic_preset_event(
+                    kinetic_preset,
+                    f"Texto na tela: {scene.narration[:60].strip()}",
+                    item.start_sec + 1.0,
+                    2.0,
+                ))
+            else:
+                events.append(
+                    MotionEvent(
+                        at_sec=item.start_sec + 1.0,
+                        kind="text",
+                        description=f"Texto na tela: {scene.narration[:60].strip()}",
+                        duration_sec=4.0,
+                    )
                 )
-            )
         events.append(
             MotionEvent(
                 at_sec=item.start_sec,
@@ -143,6 +193,7 @@ def validate_motion_map(motion_map: MotionMap, pack: PromptPack) -> list[str]:
     narrations = {i: s.narration.lower() for i, s in enumerate(pack.scenes)}
     for scene in motion_map.scenes:
         graphics = 0
+        kinetic_texts = 0
         has_camera = False
         last_at = -1.0
         for event in scene.events:
@@ -166,6 +217,13 @@ def validate_motion_map(motion_map: MotionMap, pack: PromptPack) -> list[str]:
                     )
             if event.kind == "camera":
                 has_camera = True
+            if event.kind == "text" and event.description.startswith("[cinético:"):
+                kinetic_texts += 1
+        if kinetic_texts > 1:
+            errors.append(
+                f"cena {scene.scene_index + 1}: {kinetic_texts} textos cinéticos "
+                "(máx. 1 por cena — cinético é tempero, não legenda)"
+            )
         if graphics > _max_graphics(scene.density):
             errors.append(
                 f"cena {scene.scene_index + 1}: {graphics} gráficos, "
