@@ -342,3 +342,34 @@ ducking e alvo -14 LUFS — ver §3.
 - **Ainda não verificado:** detalhes da API do Gemini 4 Argon (só a
   descrição foi lida); a animação por código aqui é HTML estático
   gerado pelo pipeline, não renderização em tempo real no Antigravity.
+
+## 7. Edição com IA — Viccari e Lucas Leite (2026-12-04)
+
+> Terceira rodada de referências: dois vídeos sobre editar com IA
+> indicados pelo Alvaro. O método destilado — sem copiar narração —
+> está em `docs/REFERENCIAS-EDICAO-IA.md`; aqui fica só o resumo.
+
+- **Jonny Viccari** ("O Curso de Edição de Vídeo com IA MAIS CURTO do
+  Brasil", 2 min 10 s, https://youtu.be/6blxNeyvc-Q): antes de editar,
+  montar um manual estético (`design.md`) a partir de fontes, cores e
+  referências visuais; briefing de edição explícito; preview assistido
+  por inteiro com feedback salvo na memória/skills; editar pelo menos
+  10 vídeos antes de julgar o método.
+- **Lucas Leite** ("Como eu edito meus vídeos com Claude Code", 8 min
+  46 s, https://youtu.be/W7E7Ln0z6aY): fluxo em 8 passos — preparação,
+  transcrição por palavra (WhisperX), cortes, **motion map** (o passo
+  mais importante: planejar tudo antes de animar, incluindo câmera),
+  assets, motion graphics por código (HyperFrames), zooms com face
+  tracking (YuNet), efeitos sonoros por movimento — com skill mestra,
+  limpeza de chat por passo e caderno de aprendizado que vira regra
+  permanente. Skill gratuita: https://github.com/LeiteZ/fluxo-de-edicao.
+- **O que muda neste projeto:** nada de código nesta rodada — só o
+  backlog priorizado de 8 specs no arquivo de referência (§4): motion
+  map como artefato com aprovação (P1), caderno de aprendizado (P1),
+  plano de SFX por evento (P1), SRT por palavra via WhisperX (P2),
+  zooms dinâmicos (P2), `design.md` por canal (P2), lista de assets
+  pendentes (P3) e captura determinística do HTML para vídeo (P3).
+- **Ainda não verificado:** o conteúdo da skill `fluxo-de-edicao` além
+  do README/descrição pública (não clonada); os valores de custo do
+  Claude Pro relatados no vídeo são relato do autor, não tarifa
+  oficial.
