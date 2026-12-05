@@ -22,6 +22,10 @@ python -m pytest -q
 python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/
 python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
 python -m dark_video_generator.cli cost-estimate --pack examples/prompt-pack-exemplo.json
+python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out out/narracao
+python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out out/narracao --scene 1 --approve
+python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out out/narracao --approve
+python -m dark_video_generator.cli retime --pack examples/prompt-pack-exemplo.json --audio-dir out/narracao --out out/retimado
 python -m dark_video_generator.cli slides --deck examples/slides-exemplo/por-que-o-ceu-e-azul.pptx --out out/slides-exemplo
 python -m dark_video_generator.cli cost-report --currency BRL
 python -m dark_video_generator.cli check-providers
@@ -36,12 +40,128 @@ Painel web (v0.1.3):
 python -m dark_video_generator.serve   # abre http://127.0.0.1:8000
 ```
 
-## 4. Smoke check (2026-12-04, VM — ffmpeg 8.1.2, dry-run, sem chave)
+## 4. Smoke check (2026-12-04, VM — ffmpeg 6.1.1, dry-run, sem chave)
 
-Testes: `94 passed` (`python -m pytest -q`, venv do projeto) — v0.1.3
-(61 em v0.1.2 + 33 novos: slides, custos/V17, pack v2.1, painel web + shadcn).
+### v0.4.0 — narrate, retime e slides (2026-12-04)
 
-### v0.1.3 — slides, custos, pack v2.1 e painel (2026-12-04)
+Ambiente desta VM: `.venv` Python 3.12, `ffmpeg` 6.1.1-3ubuntu5, `poppler-utils`
+(`pdftoppm` 24.02.0); `faster-whisper` opcional não instalado; `Chromium`/`playwright-core`
+ausentes; `dark-script-engine` não montado nesta VM. Diretórios temporários
+`/tmp/v04-doc-*` foram removidos ao final dos smokes.
+
+```text
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli --version
+dark-video-generator 0.4.0
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli check-ffmpeg
+ffmpeg disponível: ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli check-providers
+Provedores:
+  - elevenlabs: indisponível (sem chave)
+  - google-tts: indisponível (sem chave)
+  - piper-tts: indisponível (sem chave)
+  - image: indisponível (sem chave)
+  - video: indisponível (sem chave)
+ElevenLabs — modelo: eleven_multilingual_v2 · voz configurada: não
+ElevenLabs — taxas verificadas em: 2026-12-04 (conferir elevenlabs.io/pricing)
+Sem chave ElevenLabs configurada: o pipeline segue em dry-run (plano apenas).
+  - faster-whisper (transcrição por palavra): NÃO instalado — SRT por palavra será estimado (ver docs/PROVIDERS-LOCAIS.md §3)
+Piper (TTS local): sem modelo configurado — defina PIPER_VOICE_MODEL com o caminho do .onnx (ver docs/PROVIDERS-LOCAIS.md §2).
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
+Auditoria: Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  [OK] V01 pack aprovado (overall_passed=true)
+  [OK] V06 divulgação de IA (ai_disclosure=true)
+  [OK] V07 capítulos presentes e ordenados
+  [OK] Y14 bibliografia com fonte academic/official
+  [OK] Cenas cobrem a duração sem lacunas
+  [OK] Narração sem marcadores [fonte: ...]
+  [OK] V15 B-roll planejado em cada cena (a verificar no timestamp)
+Resultado: 7/7 verificações aprovadas.
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out /tmp/v04-doc-narrate
+Plano de narração pronto (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Provedor: nenhum configurado (dry-run sem chave) · modelo: eleven_multilingual_v2
+  Cenas: 7 · Chunks: 7 · Caracteres: 4522
+  Duração estimada: 271.3 s (4.5 min)
+  Custo estimado: US$ 0.36 (orçamento V17: US$ 5.00)
+  Plano JSON: /tmp/v04-doc-narrate/narrate-plan.json
+  Plano Markdown: /tmp/v04-doc-narrate/narrate-plan.md
+Nenhum áudio foi produzido (dry-run).
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli slides --deck examples/slides-exemplo/por-que-o-ceu-e-azul.pptx --out /tmp/v04-doc-slides
+Plano slide-to-video pronto (dry-run): Por que o céu é azul
+  Fonte: pptx · Aspecto: 16:9 · Slides: 3 (1 cena por slide)
+  Duração total: 49s (0.8 min, ~150 palavras/min)
+  Caracteres de narração: 587 · Custo estimado (ElevenLabs): US$ 0.05
+  Enquadramento: pad/letterbox — o texto do slide nunca é cortado (16:9)
+  Artefatos em: /tmp/v04-doc-slides/ (slide-plan.md, slide-plan.json, legendas.srt, ffmpeg-plano-slides.sh)
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ # 7 áudios sintéticos reais criados em /tmp/v04-doc-audio via ffmpeg (durações 10, 12, 18, 20, 22, 18, 20s)
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m dark_video_generator.cli retime --pack examples/prompt-pack-exemplo.json --audio-dir /tmp/v04-doc-audio --out /tmp/v04-doc-retime
+Re-temporização concluída (planos atualizados por ffprobe): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Duração planejada vs medida: 690.000s → 120.294s (total re-temporizado: 120.294s, pad: 0.0s)
+  Cenas: 7 · Capítulos: 15 → 15 · Estilo: documentary-illustrated
+    Cena 01 (narracao-cena01.mp3): 32.00s → 10.03s [0.00s–10.03s, -21.97s]
+    Cena 02 (narracao-cena02.mp3): 40.00s → 12.04s [10.03s–22.07s, -27.96s]
+    Cena 03 (narracao-cena03.mp3): 120.00s → 18.05s [22.07s–40.12s, -101.95s]
+    Cena 04 (narracao-cena04.mp3): 117.00s → 20.04s [40.12s–60.16s, -96.96s]
+    Cena 05 (narracao-cena05.mp3): 154.00s → 22.05s [60.16s–82.21s, -131.95s]
+    Cena 06 (narracao-cena06.mp3): 115.00s → 18.05s [82.21s–100.26s, -96.95s]
+    Cena 07 (narracao-cena07.mp3): 112.00s → 20.04s [100.26s–120.29s, -91.96s]
+  Aviso: cena 1: duração medida (10.03s) diverge -68.7% da planejada (32.00s)
+  Aviso: cena 2: duração medida (12.04s) diverge -69.9% da planejada (40.00s)
+  Aviso: cena 3: duração medida (18.05s) diverge -85.0% da planejada (120.00s)
+  Aviso: cena 4: duração medida (20.04s) diverge -82.9% da planejada (117.00s)
+  Aviso: cena 5: duração medida (22.05s) diverge -85.7% da planejada (154.00s)
+  Aviso: cena 6: duração medida (18.05s) diverge -84.3% da planejada (115.00s)
+  Aviso: cena 7: duração medida (20.04s) diverge -82.1% da planejada (112.00s)
+  Artefatos em: /tmp/v04-doc-retime/
+    - capitulos-retimados.ffmetadata
+    - ffmpeg-plano-retimado.sh
+    - narracao-retimada.srt
+    - prompt-pack-retimado.json
+    - retime-report.json
+    - retime-report.md
+Nota: ffmpeg-plano-retimado.sh é um plano para revisão humana — nenhum vídeo foi montado (V09).
+exit=0
+```
+
+Suíte pytest nesta VM (v0.4.0, 2026-12-04):
+
+```text
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m pytest -q -k "not test_api_brief_without_approve_returns_compliance"
+........................................................................ [ 32%]
+ss...................................................................... [ 64%]
+........................................................................ [ 96%]
+.........                                                                [100%]
+223 passed, 2 skipped, 1 deselected in 184.58s (0:03:04)
+exit=0
+
+$ /home/antigravity/Alvaro3110/dark_video/.venv/bin/python -m pytest -q
+........................................................................ [ 31%]
+ss...................................................................... [ 63%]
+.................F...................................................... [ 95%]
+..........                                                               [100%]
+FAILED tests/test_serve.py::test_api_brief_without_approve_returns_compliance
+1 failed, 223 passed, 2 skipped in 182.37s (0:03:02)
+exit=1
+```
+
+Nota honesta da suíte completa (226 testes):
+- `223 passed`: todos os testes do motor, CLI, `narrate`, `retime`, `slides`, `shorts`, `talking_head`, `rhythm`, `muse_render` e configuração passaram.
+- `2 skipped`: `tests/test_hyperframes.py::test_captura_real_de_html_tiny` e `test_template_threejs_renderiza` pulam nesta VM porque `Chromium`/`playwright-core` não estão instalados (`node` está disponível).
+- `1 failed`: `tests/test_serve.py::test_api_brief_without_approve_returns_compliance` falha externamente nesta VM porque o repositório irmão `dark-script-engine` não está montado no caminho esperado por `serve.py` (`DARK_ENGINE_ROOT`), fazendo `POST /api/brief` responder sem o campo `"approved"`.
+
+### v0.1.3 — slides, custos, pack v2.1 e painel (2026-12-04, histórico — VM com ffmpeg 8.1.2)
 
 Testes: `94 passed` (`python -m pytest -q`, venv do projeto).
 

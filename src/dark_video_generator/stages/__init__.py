@@ -43,12 +43,35 @@ from dark_video_generator.stages.muse_render import (
     validate_assets,
 )
 from dark_video_generator.stages.music import music_manifest
+from dark_video_generator.stages.narrate import (
+    NarrationExecutionPlan,
+    SceneNarrationPlan,
+    build_narration_plan,
+    narration_plan_to_dict,
+    narration_plan_to_markdown,
+    resolve_narration_provider,
+    scene_audio_filename,
+    synthesize_narration,
+)
 from dark_video_generator.stages.narration import (
     chunk_narration,
     generate_srt,
     narration_plan_markdown,
 )
 from dark_video_generator.stages.publish import build_publish_pack
+from dark_video_generator.stages.retime import (
+    AUDIO_EXTENSIONS,
+    RetimeReport,
+    SceneTiming,
+    discover_scene_audio,
+    format_chapter_time,
+    generate_retimed_srt,
+    measure_scene_audios,
+    retime_pack,
+    retime_report_to_dict,
+    retime_report_to_markdown,
+    write_retime_artifacts,
+)
 from dark_video_generator.stages.sfx import build_sfx_plan, sfx_plan_to_json, sfx_plan_to_markdown
 from dark_video_generator.stages.slides import (
     Slide,
@@ -94,12 +117,12 @@ from dark_video_generator.stages.talking_head import (
     Silence,
     detect_silences,
     plan_silence_cuts,
-    render_talking_head,
     segments_to_keep,
     talking_head_ffmpeg_cmd,
     talking_head_plan,
     talking_head_plan_to_markdown,
     zoom_pulse_filter,
+    render_talking_head,
 )
 from dark_video_generator.stages.whisper_transcribe import (
     Transcription,
@@ -129,6 +152,25 @@ __all__ = [
     "chunk_narration",
     "generate_srt",
     "narration_plan_markdown",
+    "SceneNarrationPlan",
+    "NarrationExecutionPlan",
+    "scene_audio_filename",
+    "resolve_narration_provider",
+    "build_narration_plan",
+    "narration_plan_to_dict",
+    "narration_plan_to_markdown",
+    "synthesize_narration",
+    "AUDIO_EXTENSIONS",
+    "SceneTiming",
+    "RetimeReport",
+    "format_chapter_time",
+    "discover_scene_audio",
+    "measure_scene_audios",
+    "retime_pack",
+    "generate_retimed_srt",
+    "retime_report_to_dict",
+    "retime_report_to_markdown",
+    "write_retime_artifacts",
     "plan_visuals",
     "visuals_plan_markdown",
     "music_manifest",

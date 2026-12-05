@@ -1,5 +1,54 @@
 # CHANGELOG — Gerador de Vídeo Dark
 
+## v0.4.0 — 2026-12-04 — CLI narrate, re-temporização automática (ffprobe) e fixture de slides
+
+- **Narração cena a cena (`stages/narrate.py`, `specs/NARRATE.md`, CLI `narrate`):**
+  planeja e, com `--approve`, sintetiza os áudios por cena via ElevenLabs
+  (provedor principal) ou Piper TTS local (`--provider auto|elevenlabs|piper`,
+  `docs/PROVIDERS-LOCAIS.md` §2). Suporta teste isolado de uma cena (`--scene N`),
+  padrão de nomes (`--naming muse|legacy`: `narracao-cenaNN.*` ou
+  `narracao_NN.*`), concatenação multi-chunk via `ffmpeg` (máx. 2.500 caracteres
+  por chunk), medição real via `ffprobe_duration`, verificação de orçamento V17
+  e registro no ledger `out/cost-ledger.jsonl`. Sem `--approve`, executa apenas
+  em dry-run honesto (`narrate-plan.json` e `narrate-plan.md`, sem chamar o
+  provedor, sem áudio e sem usar a palavra `"gerado"`).
+- **Re-temporização automática (`stages/retime.py`, `specs/RETIME.md`, CLI `retime`):**
+  resolve a lacuna documentada em `specs/RENDER.md` §2 e `docs/PRIMEIRO_VIDEO.md`
+  §2. Descobre áudios `narracao-cenaNN.*` / `narracao_NN.*` (`.mp3`, `.wav`,
+  `.m4a`, `.ogg`), mede cada cena com `ffprobe` (recusa falta de áudio ou
+  duração inválida sem inventar tempos), recalcula cenas contiguamente (com
+  `--pad-sec` 0.0–5.0), remapeia capítulos proporcionalmente sem sobreposição
+  (V07), ajusta `duration_min` para manter `validate_pack` válido e emite os
+  6 artefatos re-temporizados (`prompt-pack-retimado.json`,
+  `narracao-retimada.srt`, `capitulos-retimados.ffmetadata`,
+  `ffmpeg-plano-retimado.sh`, `retime-report.json`, `retime-report.md`).
+- **Fixture de slides recriada (`examples/slides-exemplo/por-que-o-ceu-e-azul.pptx`):**
+  deck 16:9 (`13.333×7.5` in) com 3 slides fiéis a `examples/prova-shorts-pack.json`
+  e `specs/SLIDES.md` (títulos, bullets e notas do apresentador sem números
+  inventados; `total_sec=49.2`, `total_chars=587`), desbloqueando `slides`,
+  `test_slides.py` e `test_serve.py::test_api_slides_with_example_deck`.
+- **Integração e correções no CLI (`src/dark_video_generator/`):** bump de
+  versão para `0.4.0` (`__init__.py` e `pyproject.toml`); re-exportação dos
+  símbolos públicos de `narrate` e `retime` em `stages/__init__.py`;
+  subcomandos `narrate` e `retime` em `cli.py`; correção do import ausente de
+  `build_slide_plan` em `cli.py` (bug pré-existente em `cmd_slides`) e ajuste
+  da linha de `google_api_key` em `cmd_narrate` para não disparar falso
+  positivo em `tests/test_elevenlabs_config.py::test_nenhuma_chave_real_no_repo`.
+- **Testes e suíte nesta VM:** adicionados 30 testes (`tests/test_narrate.py`
+  11, `tests/test_retime.py` 8, `tests/test_cli_v04.py` 11).
+  - `.venv/bin/python -m pytest -q -k "not test_api_brief_without_approve_returns_compliance"`:
+    **`223 passed, 2 skipped, 1 deselected`** (exit 0).
+  - Suíte completa `.venv/bin/python -m pytest -q`:
+    **`1 failed, 223 passed, 2 skipped`** (226 testes no total, exit 1).
+    - *2 skipped (HyperFrames):* `tests/test_hyperframes.py::test_captura_real_de_html_tiny`
+      e `test_template_threejs_renderiza` (`Chromium/playwright-core ausentes` nesta VM; `node` presente).
+    - *1 failed (dependência externa):* `tests/test_serve.py::test_api_brief_without_approve_returns_compliance`
+      porque o repositório irmão `dark-script-engine` não está montado nesta VM
+      (`/api/brief` retorna erro `"motor de roteiro não encontrado"` sem `"approved"`).
+- **Ambiente da VM:** preparado com `ffmpeg` 6.1.1-3ubuntu5 (e `ffprobe`),
+  `poppler-utils` (`pdftoppm` 24.02.0) e `.venv` Python 3.12; `faster-whisper`
+  mantido como dependência opcional (`docs/PROVIDERS-LOCAIS.md` §3).
+
 ## v0.3.0 — 2026-12-04 — Utilitários de edição (estudo @hollyfield.ia)
 
 - **Origem:** post do Instagram @hollyfield.ia com 10 repositórios de

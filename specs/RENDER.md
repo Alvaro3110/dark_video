@@ -1,10 +1,12 @@
 # RENDER — montagem ffmpeg
 
-> v0.2.0 — 2026-12-04. Montagem real com `muse-render` (§6); SRT por
-> palavra em §5. Código em `stages/assembly.py` (plano) e
-> `stages/muse_render.py` (montagem real); exemplo em
-> `examples/ffmpeg-exemplo.sh` (plano, não é vídeo renderizado).
-> Pesquisa em `docs/RESEARCH.md` §3 e §6; guia em `docs/PRODUCTION_GUIDE.md` §6.
+> v0.4.0 — 2026-12-04. Re-temporização automática via `retime` (§2,
+> `specs/RETIME.md`); montagem real com `muse-render` (§6); SRT por
+> palavra em §5. Código em `stages/assembly.py` (plano),
+> `stages/retime.py` (re-temporização) e `stages/muse_render.py`
+> (montagem real); exemplo em `examples/ffmpeg-exemplo.sh` (plano, não
+> é vídeo renderizado). Pesquisa em `docs/RESEARCH.md` §3 e §6; guia em
+> `docs/PRODUCTION_GUIDE.md` §6.
 
 ## 1. Plano de montagem
 
@@ -28,16 +30,23 @@ apenas escrito em `out/ffmpeg-plano.sh` — **não é executado**.
 - **Capítulos (corrigido em v0.1.1):** o fim de cada capítulo é o início
   do próximo; o último termina na duração total das cenas. Antes o fim
   era início+60 s e capítulos com menos de 60 s entre si se sobrepunham.
-- **Re-temporização:** o SRT e o ffmetadata do plano usam durações
-  estimadas (~1.000 caracteres ≈ 1 min). Depois de gerar o áudio real,
-  medir cada MP3 com ffprobe, ajustar a duração das cenas e regenerar
-  SRT e ffmetadata a partir das durações medidas (V07).
+- **Re-temporização (v0.4.0, `specs/RETIME.md`):** o SRT e o
+  `ffmetadata` do plano inicial usam durações estimadas (~1.000
+  caracteres ≈ 1 min). Depois de produzir os áudios reais por cena,
+  rode `python -m dark_video_generator.cli retime --pack <pack.json> --audio-dir <pasta> --out <dir>`
+  (`stages/retime.py`): mede cada arquivo com `ffprobe`, recalcula cenas
+  e capítulos sem sobreposição (V07) e emite os 6 artefatos
+  re-temporizados (`prompt-pack-retimado.json`, `narracao-retimada.srt`,
+  `capitulos-retimados.ffmetadata`, `ffmpeg-plano-retimado.sh`,
+  `retime-report.json`, `retime-report.md`).
 
 ## 3. ffmpeg
 
 - Verificação em código: `shutil.which("ffmpeg")` (`stages/assembly.py`,
   `check_ffmpeg()`); CLI `check-ffmpeg` informa a versão ou a falta dele.
-- Nesta VM o ffmpeg 8.1.2 está instalado; o smoke check está em `docs/RUNBOOK.md`.
+- Ambiente verificado nesta VM (v0.4.0, 2026-12-04): `ffmpeg` 6.1.1-3ubuntu5
+  (com `ffprobe`) instalado; o smoke check está em `docs/RUNBOOK.md`
+  (a VM anterior de v0.1.0–v0.1.3 usava ffmpeg 8.1.2).
 - Sem ffmpeg, a montagem não acontece: o plano é revisado e a renderização
   aguarda a instalação (V12).
 

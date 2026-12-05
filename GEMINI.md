@@ -4,18 +4,18 @@
 
 ## O que é
 
-Gerador de Vídeo Dark — Documentário Longo (Python, CLI, v0.2.0): transforma um prompt pack v2.0 do dark-script-engine no plano completo de um documentário longo (10–12 min, 16:9) ou Shorts (60 s, 9:16), com narração ElevenLabs first-class. Em dry-run, só planos e estimativas — nada é produzido de fato. Com o provedor Muse (v0.2.0), produz o vídeo pronto: `render-manifest.json` + `muse-render --approve`.
+Gerador de Vídeo Dark — Documentário Longo (Python, CLI, v0.4.0): transforma um prompt pack v2.0/v2.1 do dark-script-engine no plano completo de um documentário longo (10–12 min, 16:9) ou Shorts (60 s, 9:16), com narração ElevenLabs first-class (`narrate`) e re-temporização via `ffprobe` (`retime`). Em dry-run, só planos e estimativas — nada é produzido de fato. Com o provedor Muse (v0.2.0), produz o vídeo pronto: `render-manifest.json` + `muse-render --approve`.
 
 ## Mapa do projeto
 
 - `AGENTS.md` — resumo para agentes. `.antigravity/` — HARNESS, GUARDRAILS
-  (V01–V17 + V18 proposta), SWARM, rules, prompts `fase-00.md` … `fase-06.md`, subagents.
-- `specs/` — fonte da verdade (PRD, PIPELINE, ELEVENLABS, VISUALS, RENDER,
-  YOUTUBE_PUBLISH, DATA_MODEL, API_CONTRACT, STYLES, CODE_VISUALS,
-  TRANSCRIPT_SKILL, MUSE_PROVIDER, MOTION_MAP, SFX, APRENDIZADO). Se não está em `specs/`, não implementa.
-- `src/dark_video_generator/` — `pipeline.py`, `cli.py`, `providers/` (ElevenLabs principal, Google TTS fallback, imagem/vídeo stubs), `stages/` (7 estágios). `config/providers.yaml` — taxas e limites (com `verified_at`).
+  (V01–V20 + V18 proposta), SWARM, rules, prompts `fase-00.md` … `fase-06.md`, subagents.
+- `specs/` — fonte da verdade (PRD, PIPELINE, ELEVENLABS, NARRATE, RETIME,
+  VISUALS, RENDER, YOUTUBE_PUBLISH, DATA_MODEL, API_CONTRACT, STYLES,
+  CODE_VISUALS, TRANSCRIPT_SKILL, MUSE_PROVIDER, MOTION_MAP, SFX, APRENDIZADO). Se não está em `specs/`, não implementa.
+- `src/dark_video_generator/` — `pipeline.py`, `cli.py`, `providers/` (ElevenLabs principal, Piper local opcional, Google TTS fallback, imagem/vídeo stubs), `stages/` (7 estágios + `narrate`, `retime`, `muse_render`, `slides`, `shorts`). `config/providers.yaml` — taxas e limites (com `verified_at`).
 - `examples/` — brief, prompt pack v2.0 válido (Fraga/Soros 1997), storyboard,
-  script ffmpeg (plano). `templates/` — storyboard, narração, checklists.
+  script ffmpeg (plano), slides `.pptx`. `templates/` — storyboard, narração, checklists.
 - `docs/` — CHANGELOG, RUNBOOK, ELEVENLABS_SETUP, COSTS, RESEARCH (pesquisa
   de produção 2026-12-04), PRODUCTION_GUIDE, PRIMEIRO_VIDEO. `tests/` — pytest.
 

@@ -5,6 +5,8 @@ validação/conformidade ou bloqueio por falta de aprovação, 2 erro de uso):
 
   plan           --pack <prompt-pack.json> --out out/ [--style <preset>]  (dry-run, sem chave)
   generate       --pack <pack> --out out/ --approve [--style <preset>]
+  narrate        --pack <pack> --out out/ [--provider auto|elevenlabs|piper] [--scene N] [--naming muse|legacy] [--approve]
+  retime         --pack <pack> --audio-dir <dir> --out out/ [--pad-sec 0.0] [--style <preset>]
   render-manifest --pack <pack> --out out/ [--style <preset>] [--design <design.md>]
   muse-render    --manifest <render-manifest.json> --assets-dir <dir> [--out out/] [--approve]
   motion-map     --pack <pack> [--out out/] | --approve --map <motion-map.json>
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -60,8 +63,10 @@ from dark_video_generator.providers.registry import default_registry
 from dark_video_generator.stages import (
     add_correction,
     build_motion_map,
+    build_narration_plan,
     build_render_manifest,
     build_sfx_plan,
+    build_slide_plan,
     build_storyboard,
     check_ffmpeg,
     estimate_word_timings,
@@ -82,6 +87,7 @@ from dark_video_generator.stages import (
     plan_shorts,
     promote_correction,
     render_shorts,
+    resolve_narration_provider,
     run_muse_render,
     save_notebook,
     select_story,
@@ -94,11 +100,13 @@ from dark_video_generator.stages import (
     slide_plan_to_json,
     slide_plan_to_markdown,
     slide_plan_to_srt,
+    synthesize_narration,
     transcribe_audio,
     transcribe_word_timings,
     validate_design,
     validate_motion_map,
     word_srt_note,
+    write_retime_artifacts,
     write_transcription_files,
 )
 from dark_video_generator.stages.ingest import PackValidationError, validate_pack
@@ -804,6 +812,157 @@ def cmd_muse_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_narrate(args: argparse.Namespace) -> int:
+    """Planeja e, com --approve, sintetiza a narração cena a cena."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    root = _project_root()
+    config, _ = load_configs(root)
+    env = dict(os.environ)
+    env.update(load_env_file(os.path.join(root, ".env")))
+    costs = _load_costs_or_exit()
+    registry = default_registry(
+        config, google_api_key=env.get("GOOGLE_API_KEY"),
+        piper_voice_model=env.get("PIPER_VOICE_MODEL"),
+    )
+    try:
+        provider_name, provider = resolve_narration_provider(args.provider, registry)
+        plan = build_narration_plan(
+            pack,
+            provider_name=provider_name,
+            elevenlabs_config=config,
+            budget_usd=costs.budget_usd,
+            scene_number=args.scene,
+            naming=args.naming,
+        )
+    except ValueError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    ledger_file = os.path.join(root, costs.ledger_rel_path)
+    if not args.approve:
+        result = synthesize_narration(
+            plan, args.out, provider=provider, approve=False, ledger_path=ledger_file
+        )
+        provider_label = (
+            plan.provider_name
+            if plan.provider_name != "none"
+            else "nenhum configurado (dry-run sem chave)"
+        )
+        print(f"Plano de narração pronto (dry-run): {plan.title}")
+        print(f"  Provedor: {provider_label}" + (f" · modelo: {plan.model_id}" if plan.model_id else ""))
+        print(
+            f"  Cenas: {len(plan.scenes)} · Chunks: {plan.total_chunks} · "
+            f"Caracteres: {plan.total_chars}"
+        )
+        print(f"  Duração estimada: {plan.estimated_sec:.1f} s ({plan.estimated_sec / 60:.1f} min)")
+        print(
+            f"  Custo estimado: US$ {plan.estimated_cost_usd:.2f} "
+            f"(orçamento V17: US$ {plan.budget_usd:.2f})"
+        )
+        if plan.budget_exceeded:
+            print(
+                f"  V17: estimativa US$ {plan.estimated_cost_usd:.2f} acima do orçamento "
+                f"configurado (US$ {plan.budget_usd:.2f}) — a execução real exigirá --approve."
+            )
+        print(f"  Plano JSON: {result['plan_json']}")
+        print(f"  Plano Markdown: {result['plan_md']}")
+        print("Nenhum áudio foi produzido (dry-run).")
+        return 0
+    try:
+        result = synthesize_narration(
+            plan, args.out, provider=provider, approve=True, ledger_path=ledger_file
+        )
+    except (RuntimeError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    print(f"Narração produzida com aprovação (--approve): {plan.title}")
+    print(
+        f"  Provedor: {result['provider']} · Custo estimado: US$ {result['estimated_cost_usd']:.2f}"
+    )
+    if plan.budget_exceeded:
+        print(
+            f"  V17: estimativa US$ {plan.estimated_cost_usd:.2f} acima do orçamento "
+            f"(US$ {plan.budget_usd:.2f}) — aprovado por --approve."
+        )
+    print(f"  Áudios produzidos ({len(result['files'])}):")
+    for item in result["files"]:
+        dur = (
+            f"{item['measured_sec']:.2f}s"
+            if item["measured_sec"] is not None
+            else "duração não medida"
+        )
+        print(f"    - {item['path']} ({item['chunks']} chunk(s), {item['char_count']} chars, {dur})")
+    print(f"  Relatório: {result['report_json']}")
+    return 0
+
+
+def cmd_retime(args: argparse.Namespace) -> int:
+    """Re-temporiza cenas, capítulos e planos pelas durações reais medidas por ffprobe."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    style = _style_or_exit(args)
+    root = _project_root()
+    styles = load_styles_config(os.path.join(root, "config", "styles.yaml"))
+    style_prefix = str((styles.get(style) or {}).get("image_prompt_prefix", ""))
+    config, _ = load_configs(root)
+    if not os.path.isdir(args.audio_dir):
+        print(f"Erro: diretório de áudios não encontrado: {args.audio_dir}", file=sys.stderr)
+        return 2
+    if not math.isfinite(args.pad_sec) or args.pad_sec < 0.0 or args.pad_sec > 5.0:
+        print(
+            f"Erro: --pad-sec inválido: {args.pad_sec} (permitido entre 0.0 e 5.0s)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        result = write_retime_artifacts(
+            pack,
+            args.audio_dir,
+            args.out,
+            pad_sec=args.pad_sec,
+            style_prefix=style_prefix,
+            config=config,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        print(f"Erro: {msg}", file=sys.stderr)
+        return 2 if "pad_sec inválido" in msg else 1
+    except RuntimeError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    report = result["report"]
+    print(f"Re-temporização concluída (planos atualizados por ffprobe): {report['title']}")
+    print(
+        f"  Duração planejada vs medida: {report['planned_total_sec']:.3f}s → "
+        f"{report['measured_total_sec']:.3f}s (total re-temporizado: {report['retimed_total_sec']:.3f}s, "
+        f"pad: {report['pad_sec']:.1f}s)"
+    )
+    print(
+        f"  Cenas: {len(report['scenes'])} · Capítulos: {report['chapters_before']} → "
+        f"{report['chapters_after']} · Estilo: {style}"
+    )
+    for scene in report["scenes"]:
+        audio_name = os.path.basename(scene["audio_file"]) or scene["audio_file"]
+        print(
+            f"    Cena {scene['scene_number']:02d} ({audio_name}): "
+            f"{scene['planned_sec']:.2f}s → {scene['measured_sec']:.2f}s "
+            f"[{scene['new_start_sec']:.2f}s–{scene['new_end_sec']:.2f}s, {scene['delta_sec']:+.2f}s]"
+        )
+    for warning in report["warnings"]:
+        print(f"  Aviso: {warning}")
+    print(f"  Artefatos em: {args.out.rstrip('/')}/")
+    for name in sorted(result["artifacts"]):
+        print(f"    - {name}")
+    print("Nota: ffmpeg-plano-retimado.sh é um plano para revisão humana — nenhum vídeo foi montado (V09).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dark-video-generator",
@@ -828,6 +987,23 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
     generate.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
     generate.set_defaults(func=cmd_generate)
+
+    narrate = sub.add_parser("narrate", help="Narração cena a cena (dry-run por padrão; --approve sintetiza).")
+    narrate.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    narrate.add_argument("--out", required=True, help="diretório de saída dos áudios e planos")
+    narrate.add_argument("--provider", choices=["auto", "elevenlabs", "piper"], default="auto", help="provedor de narração")
+    narrate.add_argument("--scene", type=int, default=None, help="só uma cena (1-based, para teste de voz antes de produzir tudo)")
+    narrate.add_argument("--naming", choices=["muse", "legacy"], default="muse", help="padrão de nome dos arquivos de áudio")
+    narrate.add_argument("--approve", action="store_true", help="aprovação humana: chama o provedor e produz os arquivos (V09; V17 acima do orçamento)")
+    narrate.set_defaults(func=cmd_narrate)
+
+    retime = sub.add_parser("retime", help="Re-temporiza cenas e capítulos pelas durações reais do áudio.")
+    retime.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    retime.add_argument("--audio-dir", required=True, help="pasta com os áudios por cena (narracao-cenaNN.* ou narracao_NN.*)")
+    retime.add_argument("--out", required=True, help="diretório de saída dos artefatos re-temporizados")
+    retime.add_argument("--pad-sec", type=float, default=0.0, help="pausa opcional entre cenas em segundos (0.0–5.0)")
+    retime.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    retime.set_defaults(func=cmd_retime)
 
     slides = sub.add_parser("slides", help="Slide-to-video: deck (.pptx, pasta de imagens ou PDF) vira plano de vídeo.")
     slides.add_argument("--deck", required=True, help="arquivo .pptx, pasta de imagens PNG/JPG ou .pdf")

@@ -1,14 +1,15 @@
 # ELEVENLABS — narração (provedor principal)
 
-> v0.1.1 — 2026-12-04. Setup passo a passo em `docs/ELEVENLABS_SETUP.md`;
-> custos em `docs/COSTS.md`; pesquisa em `docs/RESEARCH.md` §1; código em
-> `src/dark_video_generator/providers/elevenlabs.py`.
+> v0.4.0 — 2026-12-04. Síntese cena a cena pelo CLI `narrate` em
+> `specs/NARRATE.md` e re-temporização em `specs/RETIME.md`; setup passo a passo
+> em `docs/ELEVENLABS_SETUP.md`; custos em `docs/COSTS.md`; pesquisa em
+> `docs/RESEARCH.md` §1; código em `src/dark_video_generator/providers/elevenlabs.py`.
 
 ## 1. Setup (resumo — o detalhe está em docs/ELEVENLABS_SETUP.md)
 
 1. Criar a chave no ElevenLabs Dashboard e guardar no `.env` (ou Secure Vault).
 2. Escolher **uma** voz de narrador por canal (V04) e registrar o `voice_id` no `.env`.
-3. Testar com 1 cena (`plan` + `cost-estimate`) antes de qualquer produção real.
+3. Testar com 1 cena (`plan` + `cost-estimate` + `narrate --scene 1`) antes de qualquer produção real.
 
 ## 2. Variáveis de ambiente
 
@@ -53,12 +54,17 @@ antes de rodar**; a estimativa não é fatura.
   similarity_boost 0,75 · style 0,0 · use_speaker_boost true
   (ver `docs/RESEARCH.md` §1.3). Escrever números e datas por extenso
   quando a leitura importar; siglas por extenso na primeira ocorrência.
-- **Produção real do áudio:** o CLI ainda não tem comando `narrate`
-  (v0.1.1) — o áudio sai pelo provedor em Python ou pelo Dashboard,
-  chunk a chunk, a partir de `narracao-plano.md` (ver
-  `docs/PRODUCTION_GUIDE.md` §4). Depois de gerar o áudio, medir cada
-  MP3 com ffprobe e **re-temporizar** as cenas; regenerar SRT e
-  ffmetadata a partir das durações medidas e re-conferir V07.
+- **Produção real do áudio (v0.4.0):** use o CLI `narrate`
+  (`specs/NARRATE.md`) — sem `--approve`, emite apenas `narrate-plan.json`
+  e `narrate-plan.md` (dry-run, sem chamar o provedor); com `--approve`,
+  sintetiza cena a cena via ElevenLabs (ou Piper local opcional, ver
+  `docs/PROVIDERS-LOCAIS.md` §2), respeitando chunks de 2.500 caracteres,
+  orçamento V17 e registro no ledger (`out/cost-ledger.jsonl`). Use
+  `--scene 1 --approve` para validar a voz em uma cena antes do vídeo
+  inteiro (`docs/PRODUCTION_GUIDE.md` §4). Depois de produzir os áudios,
+  rode o CLI `retime` (`specs/RETIME.md`) para medir cada arquivo com
+  `ffprobe`, re-temporizar cenas e capítulos sem sobreposição (V07) e
+  re-emitir o pack, o SRT, o `ffmetadata` e o plano `ffmpeg`.
 
 ## 5. Custo, fallback e dry-run
 

@@ -1,8 +1,9 @@
 # PRODUCTION_GUIDE — como criar um vídeo com este gerador
 
-> v0.1.3: prefere tela a terminal? Use o painel web —
-> `python -m dark_video_generator.serve` (ver `specs/UI.md`).
-> Slides viram vídeo com `slides` (ver `specs/SLIDES.md`);
+> v0.4.0: narração cena a cena com `narrate` (`specs/NARRATE.md`) e
+> re-temporização com `retime` (`specs/RETIME.md`) em §4. Prefere tela a
+> terminal? Use o painel web — `python -m dark_video_generator.serve`
+> (ver `specs/UI.md`). Slides viram vídeo com `slides` (ver `specs/SLIDES.md`);
 > custos e orçamento em `docs/COSTS.md`.
 
 > Guia adaptado a partir da pesquisa em `docs/RESEARCH.md` (2026-12-04).
@@ -15,7 +16,7 @@
 
 - [ ] Conta ElevenLabs com chave de API (ver `docs/ELEVENLABS_SETUP.md`).
 - [ ] Uma voz de narrador escolhida e registrada (`ELEVENLABS_VOICE_ID`).
-- [ ] ffmpeg instalado (`check-ffmpeg` — nesta VM: 8.1.2).
+- [ ] ffmpeg instalado (`check-ffmpeg` — nesta VM: 6.1.1-3ubuntu5).
 - [ ] Conta do Google Flow / acesso ao Imagen, se for usar clipes Veo.
 - [ ] `.env` preenchido (copiar de `.env.example`; nunca versionar).
 - [ ] **Novo (v0.1.2):** estilo do vídeo escolhido (`--style`, ver `config/styles.yaml`).
@@ -97,53 +98,55 @@ Antes de gerar qualquer imagem do vídeo:
    público, com crédito); ilustração só onde não há foto, rotulada
    como ilustração.
 
-## 4. Narração — ElevenLabs (produção real, com gasto)
+## 4. Narração — ElevenLabs / Piper (`narrate`) e re-temporização (`retime`)
 
-> **Atenção — lacuna honesta do projeto (v0.1.1):** o CLI ainda não
-> tem comando `narrate`; o estágio de narração gera o plano (chunks,
-> caracteres, SRT estimado), mas não chama a API. O áudio real é
-> produzido com o provedor em Python (trecho abaixo) ou direto no
-> Dashboard da ElevenLabs, chunk a chunk, a partir de
-> `out/<video>/narracao-plano.md`. Um comando `narrate` no CLI é o
-> próximo passo natural do projeto (a registrar como melhoria futura,
-> não como algo que já existe).
+O CLI `narrate` (`specs/NARRATE.md`) planeja em dry-run por padrão e,
+com `--approve`, sintetiza cena a cena via ElevenLabs (ou Piper local
+opcional via `--provider piper`, ver `docs/PROVIDERS-LOCAIS.md` §2),
+respeitando chunks de até 2.500 caracteres, orçamento V17 e o ledger
+`out/cost-ledger.jsonl`:
 
 ```bash
-# 1 cena primeiro (teste de voz e de pronúncia)
-python -m dark_video_generator.cli check-providers   # elevenlabs: disponível?
+# 0) Verificar provedor disponível (elevenlabs: disponível? ou piper-tts?)
+python -m dark_video_generator.cli check-providers
+
+# 1) Plano em dry-run (sem chave, sem gasto — emite narrate-plan.json e narrate-plan.md)
+python -m dark_video_generator.cli narrate --pack <pack>.json --out out/<video>/
+
+# 2) Teste barato de 1 cena com aprovação (V10 — ouvir antes de produzir o vídeo inteiro)
+python -m dark_video_generator.cli narrate --pack <pack>.json --out out/<video>/ --scene 1 --approve
+
+# 3) Produção cena a cena de todo o pack (gera narracao-cenaNN.mp3 e narrate-report.json)
+python -m dark_video_generator.cli narrate --pack <pack>.json --out out/<video>/ --approve
+# Opcional: --naming legacy produz narracao_NN.mp3; --provider piper usa o modelo local (.wav)
 ```
 
-```python
-# gerar-narracao.py — 1 cena por vez, com a chave do .env (nunca no código)
-import os
-from dark_video_generator.config import ElevenLabsConfig, load_env_file, load_providers_config
-from dark_video_generator.providers.elevenlabs import ElevenLabsProvider
-
-env = load_env_file(".env")
-providers = load_providers_config("config/providers.yaml")
-provider = ElevenLabsProvider(config=ElevenLabsConfig.from_env_and_yaml(env, providers))
-texto_da_cena = open("out/<video>/narracao-plano.md", encoding="utf-8").read()  # copiar o chunk da cena
-resultado = provider.synthesize(texto_da_cena, dry_run=False)
-open("out/<video>/narracao_01.mp3", "wb").write(resultado["audio_bytes"])
-```
-
-1. Gere **1 cena** e ouça inteira: tom, ritmo, nomes próprios,
-   números e datas. Ajuste `ELEVENLABS_STABILITY` (0,5 é o padrão;
-   subir deixa mais monótono, baixar deixa mais expressivo) e, se o
-   modelo for `eleven_v3`, lembre que só `stability` e `speed`
+1. Rode primeiro o dry-run (passo 1) e depois **1 cena** com
+   `--scene 1 --approve` (passo 2). Ouça a cena inteira: tom, ritmo,
+   nomes próprios, números e datas. Ajuste `ELEVENLABS_STABILITY` (0,5 é
+   o padrão; subir deixa mais monótono, baixar deixa mais expressivo) e,
+   se o modelo for `eleven_v3`, lembre que só `stability` e `speed`
    funcionam — `similarity_boost`, `style` e `use_speaker_boost`
    são ignorados pelo v3 (ver `docs/RESEARCH.md` §1.3).
 2. Escreva números e datas por extenso quando a leitura importar
    ("dois de julho de mil novecentos e noventa e sete").
-3. Gere cena por cena (chunks de no máximo 2.500 caracteres, um
-   chunk nunca mistura duas cenas) e salve como
-   `out/<video>/narracao_XX.mp3`, na ordem das cenas.
-4. **Re-temporização (obrigatória):** meça cada MP3 com ffprobe e
-   ajuste a duração de cada cena pela duração real do áudio.
-   O SRT e o ffmetadata do plano usam durações estimadas
-   (~1.000 caracteres ≈ 1 min); o vídeo final usa durações medidas.
-   Regenere SRT e ffmetadata a partir das durações medidas e
-   re-conferir V07 (capítulos conferem com a narração).
+3. Com a voz validada, rode `narrate --approve` para produzir todos os
+   áudios por cena (`narracao-cena01.mp3`, `narracao-cena02.mp3`, …; ou
+   `narracao_01.mp3` com `--naming legacy`). Chunks acima de 2.500
+   caracteres dentro de uma cena são concatenados via `ffmpeg`.
+4. **Re-temporização obrigatória com `retime` (`specs/RETIME.md`):**
+   os planos iniciais estimam a duração em ~1.000 caracteres ≈ 1 min.
+   Depois de produzir os áudios reais, rode `retime` para medir cada
+   arquivo com `ffprobe`, recalcular cenas e capítulos sem sobreposição
+   (V07) e emitir os 6 artefatos re-temporizados
+   (`prompt-pack-retimado.json`, `narracao-retimada.srt`,
+   `capitulos-retimados.ffmetadata`, `ffmpeg-plano-retimado.sh`,
+   `retime-report.json`, `retime-report.md`):
+   ```bash
+   python -m dark_video_generator.cli retime \
+     --pack <pack>.json --audio-dir out/<video>/ --out out/<video>-retimado/ \
+     --pad-sec 0.0 --style documentary-illustrated
+   ```
 
 **Custo de referência:** pack de exemplo, 4.528 caracteres →
 US$ 0,36 no Multilingual v2. Um roteiro completo de ~10.000
