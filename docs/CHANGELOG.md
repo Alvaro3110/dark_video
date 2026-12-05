@@ -1,5 +1,78 @@
 # CHANGELOG — Gerador de Vídeo Dark
 
+## v0.5.0 — 2026-12-04 — Pronto para .env (provedores Google reais, produce ponta a ponta, brief fallback, doctor e painel web)
+
+- **Diagnóstico e configuração `.env` (`config.py`, `stages/doctor.py`, CLI `doctor`, `.env.example`, `docs/ENV_SETUP.md`):**
+  adicionada a dataclass `GoogleConfig` (`GOOGLE_API_KEY`, `GOOGLE_TTS_VOICE`,
+  `GOOGLE_IMAGEN_MODEL`, `GOOGLE_VEO_MODEL` com placeholders tratados como
+  ausentes por `is_placeholder()`); implementado `check_environment()` e
+  `format_doctor_report()` + CLI `doctor [--json] [--strict]` para verificar
+  `.env`, provedores, ferramentas (`ffmpeg`, `ffprobe`, `pdftoppm`, `node`,
+  `playwright_core`, `chromium`, `faster_whisper`) e pacotes Python sem nunca
+  expor chaves (V02); criado guia definitivo `docs/ENV_SETUP.md`.
+- **Provedores Google reais via stdlib (`providers/google_tts.py`, `providers/image.py`, `providers/video.py`, `specs/PROVIDERS_REAL.md`):**
+  implementados com `urllib.request` e retry exponencial (sem repetir HTTP
+  `400`/`401`/`403`) mantendo `dry_run=True` honesto por padrão (V09):
+  - `GoogleTTSProvider`: REST `texttospeech.googleapis.com/v1/text:synthesize` (MP3, fallback de narração).
+  - `ImageProvider`: Google Imagen 3 (`imagen-3.0-generate-002` padrão, `:predict`, `16:9`/`9:16`).
+  - `VideoProvider`: Google Veo 2 (`veo-2.0-generate-001` padrão, `:predictLongRunning` + polling + download via URI ou base64 inline), validando **V13** (`1 <= duration_sec <= 8`) e **V19** (`image_bytes` de referência do personagem).
+- **Fallback Google Cloud TTS em `narrate` (`stages/narrate.py`, `specs/NARRATE.md`, `specs/ELEVENLABS.md`):**
+  ampliado `VALID_PROVIDERS` com `"google-tts"` e ordem automática
+  `elevenlabs → google-tts → piper`, incluindo estimativa e registro no
+  ledger `out/cost-ledger.jsonl` (`cloud.google.com/text-to-speech/pricing`).
+- **Visuais cena a cena (`stages/visuals_gen.py`, `specs/VISUALS_GEN.md`, `specs/VISUALS.md`, CLI `generate-visuals`):**
+  gera planos determinísticos `cenaNN.png` / `cenaNN.mp4` compatíveis com
+  `muse-render`; implementa prévia **V14** (`--preview-only`, até 3 cenas),
+  **V13** (`--max-video-clips 0..2`), trava de personagem **V19**
+  (`--character-ref`) e retomada idempotente (reaproveita arquivos em disco,
+  salvo `--force`).
+- **Mixagem automática de música com ducking e V20 (`stages/muse_render.py`, `specs/RENDER.md` §6):**
+  `_resolve_music_path()` localiza `manifest["music"]["file"]` ou
+  `musica.mp3`/`musica.wav` em `assets_dir`; `_mix_background_music()` aplica
+  `volume=-16dB` + `sidechaincompress=threshold=0.03:ratio=8:attack=15:release=300`
+  + `amix` antes do `loudnorm` (-14 LUFS); `_build_scene_segment()` descarta
+  explicitamente áudio nativo `[0:a]` de clipes quando há narração (V20).
+- **Motor embutido de brief fallback (`stages/brief_builder.py`, `specs/BRIEF_FALLBACK.md`):**
+  gera roteiro estruturado em pt-BR, cenas contíguas, `narracao.srt` e
+  `prompt-pack.json` v2.0 (aprovado em `validate_pack` e `audit` 7/7) quando
+  `dark-script-engine` não está montado, avaliando os 16 itens `Y01`–`Y16` e
+  bloqueando escrita em disco sem aprovação humana (`Y10`).
+- **Produção ponta a ponta em 1 comando (`stages/produce.py`, `specs/PRODUCE.md`, CLI `produce`):**
+  orquestra `ingest` → `doctor` → estimativa V10/V17 → portão motion map V09
+  → `narrate` retomável → `retime` por `ffprobe` → `visuals_gen` retomável →
+  `render-manifest` → `muse-render` (ducking + `-14 LUFS`) → `shorts` 9:16
+  opcional (`--with-shorts`), mantendo `produce-plan.json`/`.md` em dry-run
+  honesto por padrão.
+- **Painel web e Vercel (`serve.py`, `api/_lib.py`, `web/`, `specs/UI.md`):**
+  integrado fallback em `/api/brief`; adicionados `GET /api/env-status` e card
+  "Prontidão do ambiente (.env)" no Dashboard; adicionados `POST /api/narrate`,
+  `POST /api/produce`, seletor de provedor, checkboxes `video-approve-motion` e
+  `video-preview-only` e players `<video controls>` / `<audio controls>` na aba
+  Vídeo e na Biblioteca; ampliados `find_packs()`, `list_library()` (inclui
+  `out/ui/`) e `/files/` (MIME types explícitos, `Accept-Ranges`/`206`, bloqueio
+  `.env`); endpoints v0.5.0 honestos em `api/_lib.py` (`EXECUCAO_LOCAL_NECESSARIA`
+  e `501` na Vercel).
+- **Empacotamento e re-exports (`__init__.py`, `pyproject.toml`, `stages/__init__.py`, `cli.py`):**
+  versão atualizada para `0.5.0`, re-exports completos em `stages/__init__.py`
+  e subcomandos `doctor`, `generate-visuals` e `produce` no CLI (todas as
+  funções verificadas via AST com ≤ 150 linhas).
+- **Testes e suíte completa nesta VM (0 falhas!):** adicionados 81 novos testes
+  (`tests/test_doctor.py` 6, `tests/test_providers_real.py` 25,
+  `tests/test_brief_builder.py` 9, `tests/test_visuals_gen.py` 11,
+  `tests/test_muse_render_music.py` 4, `tests/test_produce.py` 7,
+  `tests/test_cli_v05.py` 6, `tests/test_serve_v05.py` 9, e +4 testes Google TTS
+  em `tests/test_narrate.py`), totalizando 307 testes coletados.
+  - Suíte completa `.venv/bin/python -m pytest -q`:
+    **`305 passed, 2 skipped in 275.87s (0:04:35)`** (**0 falhas**, exit `0`).
+    - *2 skipped (HyperFrames):* `tests/test_hyperframes.py::test_captura_real_de_html_tiny`
+      e `test_template_threejs_renderiza` (`Chromium/playwright-core ausentes` nesta VM; `node` presente).
+    - `tests/test_serve.py::test_api_brief_without_approve_returns_compliance` passou
+      automaticamente graças ao fallback embutido `brief_builder.py`.
+- **Persistência de ambiente:** adicionados `.agents/environment.json` e
+  `/home/antigravity/env-setup.sh` garantindo `ffmpeg`, `poppler-utils` (`pdftoppm`),
+  `.venv` Python 3.12 (`requirements.txt`, `python-pptx`, `Pillow`, `-e .`) e
+  `PATH` no `~/.bashrc`.
+
 ## v0.4.0 — 2026-12-04 — CLI narrate, re-temporização automática (ffprobe) e fixture de slides
 
 - **Narração cena a cena (`stages/narrate.py`, `specs/NARRATE.md`, CLI `narrate`):**

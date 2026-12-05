@@ -1,10 +1,10 @@
-# UI — Painel web (v0.1.3)
+# UI — Painel web (v0.5.0)
 
 > Uma tela com 6 páginas, local, sem framework pesado: `web/` (HTML +
 > JS + CSS) e `src/dark_video_generator/serve.py` (stdlib `http.server`).
-> O painel **não reescreve o motor**: chama o pipeline/CLI existente
-> (planejar, auditar, slides, custos) e o CLI do dark-script-engine
-> (gerar roteiro, via subprocesso).
+> O painel **não reescreve o motor**: chama o pipeline, os novos estágios
+> v0.5.0 (`doctor`, `brief_builder`, `narrate`, `produce`) e, quando
+> disponível, o CLI do `dark-script-engine` por subprocesso.
 
 ## 1. Como abrir
 
@@ -14,19 +14,20 @@ python -m dark_video_generator.serve        # abre http://127.0.0.1:8000 no nave
 python -m dark_video_generator.serve --port 8000 --no-open   # sem abrir o navegador
 ```
 
-Só local (`127.0.0.1`). Sem chaves no código. Dry-run por padrão —
-nada é gasto nem renderizado de verdade sem aprovação explícita.
+Só local (`127.0.0.1`). Sem chaves no código (lê apenas o `.env` local).
+Dry-run por padrão — nada é gasto nem renderizado de verdade sem aprovação
+explícita.
 
 ## 2. Mapa de páginas
 
 | Página | O que faz | Equivalente CLI |
 |---|---|---|
-| **Dashboard** | Visão geral: custo real do mês, estimado em dry-run, nº de vídeos/planos, orçamento (V17), vídeos recentes, o que está bloqueado e por quê, próximos passos, atalhos | `cost-report`, `audit` (por pack) |
-| **Roteiro** | Editor do brief (nicho, tema, tese, insights, público, duração, tipo, estrutura) + checkbox de aprovação (Y10) → roteiro gerado, compliance Y01–Y16 por item, contagem de palavras, duração, capítulos, fontes, artefatos | `dark-engine generate --brief … [--approve]` |
-| **Vídeo** | Escolhe prompt pack + estilo → Planejar (dry-run), Auditar, Gerar (execução real, exige aprovação V09) → tempo e custo estimados **antes** de gerar, storyboard em grade por cena, capítulos, legendas (SRT), pack de publicação, checklists pré-render e pré-publicação (V01–V17) | `plan`, `audit`, `generate --approve` |
-| **Slides** | Upload de `.pptx` ou deck de exemplo + aspecto (16:9/9:16) → plano slide→vídeo, prévia dos slides (título, narração, duração por slide), custo estimado, legendas | `slides --deck … --out …` |
-| **Custos** | Totais por vídeo e por provedor, gasto real vs. estimado em dry-run, orçamento (V17), gráfico simples (barras CSS) de onde foi o gasto, últimas execuções, relatório em Markdown; alterna US$/R$ | `cost-report [--currency USD\|BRL]` |
-| **Biblioteca** | Projetos/vídeos já feitos em `out/`, com os arquivos de cada um para baixar; distingue "plano (dry-run)" de "vídeo (mp4)" | — (navegação de arquivos) |
+| **Dashboard** | Visão geral: custo real do mês, estimado em dry-run, nº de vídeos/planos, orçamento (V17), vídeos recentes, bloqueados, próximos passos, atalhos e **card "Prontidão do ambiente (.env)"** (`GET /api/env-status`, com botão **Verificar ambiente**) | `cost-report`, `audit`, `doctor` |
+| **Roteiro** | Editor do brief (nicho, tema, tese, insights, público, duração, tipo, estrutura) + checkbox de aprovação (Y10) → usa `dark-script-engine` se montado ou **fallback embutido** (`stages/brief_builder.py`, `specs/BRIEF_FALLBACK.md`), exibe compliance `Y01`–`Y16` por item, contagem de palavras, capítulos e artefatos | `dark-engine generate` ou `brief_builder` |
+| **Vídeo** | Escolhe prompt pack (`find_packs()` inclui `prompt-pack.json`, `prompt-pack-exemplo.json`, `prova-shorts-pack.json`, `prompt-pack-retimado.json`), estilo e **provedor de narração** (`auto`, `elevenlabs`, `google-tts`, `piper`); checkboxes **Aprovar execução real (V09)**, **Aprovar motion map (V09)** (`video-approve-motion`) e **Só prévia 3 cenas (V14)** (`video-preview-only`); ações **Planejar (dry-run)**, **Auditar pack**, **Gerar (execução real)**, **Narrar (áudio)** (`video-narrate-btn`) e **Produzir vídeo (MP4)** (`video-produce-btn`), com player `<audio>`/`<video>` embutido, download e alerta claro de variáveis faltantes no `.env` | `plan`, `audit`, `generate --approve`, `narrate`, `produce` |
+| **Slides** | Upload de `.pptx` ou deck de exemplo + aspecto (16:9/9:16) → plano slide→vídeo, prévia dos slides, custo estimado, legendas | `slides --deck … --out …` |
+| **Custos** | Totais por vídeo e por provedor, gasto real vs. estimado em dry-run, orçamento (V17), gráfico simples (barras CSS), últimas execuções, relatório em Markdown; alterna US$/R$ | `cost-report [--currency USD\|BRL]` |
+| **Biblioteca** | Projetos/vídeos em `out/` e subdiretórios relevantes de `out/ui/` (com `video_final.mp4` ou `prompt-pack.json`, exibidos como `ui/<nome>`), distinguindo `"plano (dry-run)"`, `"roteiro (pack)"` e `"vídeo (mp4)"`, com players inline `<video controls>` (`.mp4`) e `<audio controls>` (`.mp3`/`.wav`) e download direto | — (navegação de arquivos + `/files/`) |
 
 ## 3. Navegação
 
@@ -43,13 +44,21 @@ feedback na hora (carregando / ok / erro com o motivo).
 ## 4. Regras de honestidade na tela
 
 - Todo botão mostra feedback: "Carregando…", resultado, ou erro.
-- "Planejar" é dry-run e diz isso; "Gerar" exige a aprovação marcada
-  e avisa que os provedores de imagem/vídeo são stubs — nenhum vídeo é
-  renderizado de verdade sem eles.
-- Custo estimado aparece **antes** de gerar; acima do orçamento (V17),
+- "Planejar", **Narrar** sem aprovação e **Produzir vídeo (MP4)** sem
+  aprovação executam em dry-run e informam que nenhum áudio, imagem ou
+  vídeo foi produzido.
+- **Narrar (áudio)** e **Produzir vídeo (MP4)** com aprovação exigem as
+  chaves aplicáveis no `.env` (e motion map aprovado em `produce` fora do
+  modo prévia V14): quando faltam, a API devolve HTTP 400 honesto com
+  `missing_env_vars` / `missing_for_full_production` e orientação para
+  `cp .env.example .env`.
+- O card **Prontidão do ambiente (.env)** nunca exibe valores de chaves
+  (V02); na Vercel (`mode: "vercel"`), indica explicitamente que a execução
+  real é local (`EXECUCAO_LOCAL_NECESSARIA`).
+- Custo estimado aparece **antes** de executar; acima do orçamento (V17),
   a execução real exige aprovação e avisa.
-- Sem aprovação humana (Y10), o roteiro volta com a compliance e a
-  nota de bloqueio — a exportação não acontece.
+- Sem aprovação humana (Y10), o roteiro volta com os 16 itens `Y01`–`Y16`
+  e a nota de bloqueio — nenhum arquivo é exportado em `out/ui/roteiro-*`.
 - A tela nunca mostra número sem fonte: custos vêm do ledger, packs da
   lista real de arquivos, biblioteca de `out/`.
 
@@ -57,31 +66,35 @@ feedback na hora (carregando / ok / erro com o motivo).
 
 | Rota | Método | O que faz |
 |---|---|---|
-| `/health` | GET | `{"status": "ok", "version": "0.1.3"}` — sem chave |
-| `/api/dashboard` | GET | Agregado do Dashboard (custos, biblioteca, bloqueados) |
-| `/api/packs` | GET | Prompt packs em `examples/` e `out/` |
+| `/health` | GET | `{"status": "ok", "version": "0.5.0", "dry_run_default": true}` — sem chave |
+| `/api/env-status` | GET | Diagnóstico `check_environment()` sem segredos (`mode: "local"` no servidor local; `mode: "vercel"` com `EXECUCAO_LOCAL_NECESSARIA` na Vercel) |
+| `/api/dashboard` | GET | Agregado do Dashboard (custos, biblioteca, bloqueados, próximos passos) |
+| `/api/packs` | GET | Prompt packs em `examples/` e `out/` (`prompt-pack.json`, `prompt-pack-exemplo.json`, `prova-shorts-pack.json`, `prompt-pack-retimado.json`) |
 | `/api/decks` | GET | Decks `.pptx` de exemplo |
-| `/api/brief` | POST | Gera roteiro no motor (`approve: true/false`) |
+| `/api/brief` | POST | Gera roteiro via `dark-script-engine` ou fallback embutido `build_brief_pack` (`specs/BRIEF_FALLBACK.md`); na Vercel responde `501` |
 | `/api/plan` | POST | Planeja vídeo em dry-run |
-| `/api/generate` | POST | Execução real (exige `approve: true`) |
+| `/api/generate` | POST | Pipeline legado com confirmação (exige `approve: true`); na Vercel responde `501` |
+| `/api/narrate` | POST | Planeja (`approve: false`) ou sintetiza narração cena a cena (`approve: true`) em `out/ui/narracao-<slug>/` com `audio_url`; `400` sem provedor no `.env`; `501` na Vercel |
+| `/api/produce` | POST | Orquestra `run_production` em `out/ui/producao-<slug>/` (dry-run, bloqueio `400` sem motion map aprovado, prévia V14 de 3 cenas, ou render completo retornando `video_url`); `501` na Vercel |
 | `/api/audit` | POST | Auditoria V01–V17 do pack |
-| `/api/slides` | POST | Deck (upload multipart ou caminho) → plano |
+| `/api/slides` | POST | Deck (upload multipart ou caminho) → plano; na Vercel responde `501` |
 | `/api/costs?currency=` | GET | Resumo do ledger + relatório |
-| `/api/library` | GET | Projetos em `out/` com arquivos |
-| `/files/<caminho>` | GET | Baixa um arquivo de `out/` ou `examples/` |
+| `/api/library` | GET | Projetos em `out/` e `out/ui/` relevantes (`video_final.mp4` ou `prompt-pack.json`) |
+| `/files/<caminho>` | GET | Serve arquivos com MIME type explícito (`.mp4`, `.mp3`, `.wav`, `.png`, `.jpg`, `.json`, `.md`, `.srt`, `.txt`, `.sh`, `.ffmetadata`), suporte a `Range` (`206 Partial Content`) e bloqueio `403` para `.env`/ocultos (V02) |
 
-## 6. Limites (o que ainda é só CLI)
+## 6. Limites (o que segue apenas via CLI / manual)
 
 - **Upload no YouTube:** manual — o painel não publica nada.
-- **Renderização real (ffmpeg):** o painel entrega o plano
-  (`ffmpeg-plano.sh`); rodar o ffmpeg continua manual.
-- **Chaves (ElevenLabs):** continuam no `.env`; o painel não pede nem
-  guarda chave nenhuma.
-- **Deck PDF:** o painel aceita upload só de `.pptx`; PDF e pasta de
-  imagens seguem pelo CLI (`slides --deck …`).
-- **Edição de brief com tabela de dados (Analytics):** a tabela de
-  dados do motor (v0.3.0) ainda é só via YAML no CLI — a tela edita o
-  brief básico (nicho, tema, tese, insights, duração, tipo, estrutura).
+- **Chaves de API:** ficam exclusivamente no `.env` local (ou variáveis de
+  ambiente); o painel não possui formulário para digitar nem salvar chaves.
+- **Deck PDF e pasta de imagens:** o painel aceita upload de `.pptx`; PDF e
+  pasta de imagens seguem pelo CLI (`slides --deck …`).
+- **Opções avançadas do `produce` / edição:** `--max-video-clips 1..2`,
+  `--character-ref`, `--music`, `--with-shorts`, `retime`, `word-srt` e
+  `transcribe` seguem completos no CLI.
+- **Edição de brief com tabela de dados (Analytics):** a tabela de dados do
+  motor externo ainda é via YAML no CLI — a tela edita o brief básico (nicho,
+  tema, tese, insights, duração, tipo, estrutura).
 
 ## 7. Design (nota do reel de referência)
 

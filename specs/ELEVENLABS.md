@@ -1,8 +1,10 @@
 # ELEVENLABS — narração (provedor principal)
 
-> v0.4.0 — 2026-12-04. Síntese cena a cena pelo CLI `narrate` em
-> `specs/NARRATE.md` e re-temporização em `specs/RETIME.md`; setup passo a passo
-> em `docs/ELEVENLABS_SETUP.md`; custos em `docs/COSTS.md`; pesquisa em
+> v0.5.0 — 2026-12-04. Síntese cena a cena pelo CLI `narrate` em
+> `specs/NARRATE.md` (ElevenLabs principal, fallback real Google Cloud TTS
+> em `specs/PROVIDERS_REAL.md` e Piper local em `docs/PROVIDERS-LOCAIS.md`);
+> re-temporização em `specs/RETIME.md`; setup do `.env` em `docs/ENV_SETUP.md`
+> e `docs/ELEVENLABS_SETUP.md`; custos em `docs/COSTS.md`; pesquisa em
 > `docs/RESEARCH.md` §1; código em `src/dark_video_generator/providers/elevenlabs.py`.
 
 ## 1. Setup (resumo — o detalhe está em docs/ELEVENLABS_SETUP.md)
@@ -54,25 +56,33 @@ antes de rodar**; a estimativa não é fatura.
   similarity_boost 0,75 · style 0,0 · use_speaker_boost true
   (ver `docs/RESEARCH.md` §1.3). Escrever números e datas por extenso
   quando a leitura importar; siglas por extenso na primeira ocorrência.
-- **Produção real do áudio (v0.4.0):** use o CLI `narrate`
-  (`specs/NARRATE.md`) — sem `--approve`, emite apenas `narrate-plan.json`
-  e `narrate-plan.md` (dry-run, sem chamar o provedor); com `--approve`,
-  sintetiza cena a cena via ElevenLabs (ou Piper local opcional, ver
-  `docs/PROVIDERS-LOCAIS.md` §2), respeitando chunks de 2.500 caracteres,
+- **Produção real do áudio (v0.4.0 / v0.5.0):** use o CLI `narrate`
+  (`specs/NARRATE.md`) ou o fluxo unificado `produce` (`specs/PRODUCE.md`) —
+  sem `--approve`, emitem apenas planos dry-run sem chamar o provedor; com
+  `--approve`, sintetiza cena a cena via ElevenLabs (ou fallback automático
+  Google Cloud TTS / Piper local), respeitando chunks de 2.500 caracteres,
   orçamento V17 e registro no ledger (`out/cost-ledger.jsonl`). Use
   `--scene 1 --approve` para validar a voz em uma cena antes do vídeo
   inteiro (`docs/PRODUCTION_GUIDE.md` §4). Depois de produzir os áudios,
-  rode o CLI `retime` (`specs/RETIME.md`) para medir cada arquivo com
-  `ffprobe`, re-temporizar cenas e capítulos sem sobreposição (V07) e
-  re-emitir o pack, o SRT, o `ffmetadata` e o plano `ffmpeg`.
+  rode o CLI `retime` (`specs/RETIME.md`, automático dentro de `produce`) para
+  medir cada arquivo com `ffprobe`, re-temporizar cenas e capítulos sem
+  sobreposição (V07) e re-emitir o pack, o SRT, o `ffmetadata` e o plano `ffmpeg`.
 
 ## 5. Custo, fallback e dry-run
 
 - Custo estimado por chunk a partir das taxas de `config/providers.yaml`
   (ver `docs/COSTS.md` — taxas marcadas "conferir antes de rodar", nunca garantidas).
-- Fallback: Google TTS stub (`providers/google_tts.py`); o registry registra o
-  fallback nas métricas. Em dry-run, o resultado é plano + manifesto — nunca áudio.
-- Retry: até 3 tentativas na chamada real (backoff); 400/401/422 não repetem.
+- **Fallback real de narração (v0.5.0):** quando ElevenLabs não está configurado,
+  o `narrate --provider auto` tenta automaticamente **Google Cloud TTS**
+  (`providers/google_tts.py`, `GoogleTTSProvider`, REST `text:synthesize` via
+  `GOOGLE_API_KEY`, voz padrão `pt-BR-Neural2-B` em `GOOGLE_TTS_VOICE` — ver
+  `specs/PROVIDERS_REAL.md`) e, em seguida, **Piper TTS local** gratuito via
+  `PIPER_VOICE_MODEL` (`docs/PROVIDERS-LOCAIS.md` §2). Também é possível
+  selecionar explicitamente com `--provider google-tts` ou `--provider piper`.
+  Em dry-run (`dry_run=True` / sem `--approve`), nenhum provedor é chamado e
+  o resultado é apenas plano + manifesto — nunca áudio.
+- Retry: até 3 tentativas na chamada real (backoff); 400/401/422 (ElevenLabs) e
+  400/401/403 (Google TTS) não repetem.
 
 ## 6. O que NÃO fazer
 

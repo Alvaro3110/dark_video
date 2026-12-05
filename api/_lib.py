@@ -54,10 +54,61 @@ UNAVAILABLE_SLIDES = (
     "deck, lê arquivos locais e escreve o plano no disco. Rode localmente "
     "(`python -m dark_video_generator.cli slides --deck <deck> --out <dir>`)."
 )
+UNAVAILABLE_NARRATE = (
+    "Narração por cena não está disponível na Vercel: a síntese de áudio "
+    "exige chaves no .env local, ffmpeg/ffprobe e escrita em out/. Rode o painel "
+    "local (`python -m dark_video_generator.serve`) ou o CLI (`narrate --approve`)."
+)
+UNAVAILABLE_PRODUCE = (
+    "Produção completa (MP4) não está disponível na Vercel: o pipeline real "
+    "depende de chaves no .env local, ffmpeg/ffprobe e gravação em out/. Rode o "
+    "painel local (`python -m dark_video_generator.serve`) ou `produce --approve`."
+)
 UNAVAILABLE_FILES = (
     "Downloads de arquivos locais não existem na Vercel: a Biblioteca do deploy "
     "não tem acesso ao diretório out/ da sua máquina. Baixe os arquivos do painel local."
 )
+
+
+def _vercel_env_status() -> dict:
+    return {
+        "ok": True,
+        "mode": "vercel",
+        "env_file_present": False,
+        "providers": {
+            "elevenlabs": {"configured": False, "model_id": "", "voice_configured": False},
+            "google_tts": {"configured": False, "voice": ""},
+            "google_imagen": {"configured": False, "model": ""},
+            "google_veo": {"configured": False, "model": ""},
+            "piper_tts": {"configured": False},
+        },
+        "tools": {
+            "ffmpeg": False,
+            "ffprobe": False,
+            "pdftoppm": False,
+            "node": False,
+            "playwright_core": False,
+            "chromium": False,
+            "faster_whisper": False,
+        },
+        "python_packages": {"pyyaml": True, "python_pptx": False, "pillow": False},
+        "dark_script_engine_found": False,
+        "brief_fallback_available": True,
+        "ready_for_narration": False,
+        "ready_for_visuals": False,
+        "ready_for_render": False,
+        "ready_for_full_production": False,
+        "missing_for_full_production": ["EXECUCAO_LOCAL_NECESSARIA"],
+        "recommended_env_vars": [
+            "ELEVENLABS_API_KEY",
+            "ELEVENLABS_VOICE_ID",
+            "GOOGLE_API_KEY",
+        ],
+        "note": (
+            "Modo demo na Vercel (somente leitura e dry-run). Para narrar ou "
+            "produzir MP4, rode o painel local: python -m dark_video_generator.serve"
+        ),
+    }
 
 
 def handle(method: str, path: str, query: dict | None = None, body: dict | None = None):
@@ -66,6 +117,8 @@ def handle(method: str, path: str, query: dict | None = None, body: dict | None 
     body = body or {}
     if method == "GET" and path == "/api/health":
         return 200, {"status": "ok", "version": __version__, "dry_run_default": True, "mode": "vercel"}
+    if method == "GET" and path == "/api/env-status":
+        return 200, _vercel_env_status()
     if method == "GET" and path == "/api/packs":
         return 200, {"packs": serve.find_packs()}
     if method == "GET" and path == "/api/decks":
@@ -117,6 +170,10 @@ def handle(method: str, path: str, query: dict | None = None, body: dict | None 
         return 501, {"ok": False, "error": UNAVAILABLE_GENERATE}
     if method == "POST" and path == "/api/slides":
         return 501, {"ok": False, "error": UNAVAILABLE_SLIDES}
+    if method == "POST" and path == "/api/narrate":
+        return 501, {"ok": False, "error": UNAVAILABLE_NARRATE}
+    if method == "POST" and path == "/api/produce":
+        return 501, {"ok": False, "error": UNAVAILABLE_PRODUCE}
     if method == "GET" and path.startswith("/files/"):
         return 404, {"error": UNAVAILABLE_FILES}
     return 404, {"ok": False, "error": "rota desconhecida"}

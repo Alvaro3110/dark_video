@@ -1,5 +1,8 @@
 # RENDER — montagem ffmpeg
 
+> v0.5.0 — 2026-12-04. Mixagem automática de música de fundo com ducking
+> (`sidechaincompress`) antes do `loudnorm` e garantia explícita de V20 em
+> `stages/muse_render.py` (§6).
 > v0.4.0 — 2026-12-04. Re-temporização automática via `retime` (§2,
 > `specs/RETIME.md`); montagem real com `muse-render` (§6); SRT por
 > palavra em §5. Código em `stages/assembly.py` (plano),
@@ -44,7 +47,7 @@ apenas escrito em `out/ffmpeg-plano.sh` — **não é executado**.
 
 - Verificação em código: `shutil.which("ffmpeg")` (`stages/assembly.py`,
   `check_ffmpeg()`); CLI `check-ffmpeg` informa a versão ou a falta dele.
-- Ambiente verificado nesta VM (v0.4.0, 2026-12-04): `ffmpeg` 6.1.1-3ubuntu5
+- Ambiente verificado nesta VM (v0.4.0 / v0.5.0, 2026-12-04): `ffmpeg` 6.1.1-3ubuntu5
   (com `ffprobe`) instalado; o smoke check está em `docs/RUNBOOK.md`
   (a VM anterior de v0.1.0–v0.1.3 usava ffmpeg 8.1.2).
 - Sem ffmpeg, a montagem não acontece: o plano é revisado e a renderização
@@ -70,29 +73,46 @@ máximo 6 palavras ou 2,5 s.
 
 No `muse-render`, a legenda queimada prefere `legenda-palavras.srt` no
 assets-dir (medido, se houver), senão `narracao.srt`, senão um SRT por
-frase gerado do manifest + durações medidas com ffprobe (marcado como
+frase emitido a partir do manifest + durações medidas com ffprobe (marcado como
 estimado no `render-report.json`).
 
-## 6. Montagem real — `muse-render` (v0.2.0)
+## 6. Montagem real — `muse-render` (v0.2.0 / v0.5.0)
 
 Ver `specs/MUSE_PROVIDER.md`. O `muse-render` monta o vídeo a partir do
-`render-manifest.json` e dos assets devolvidos pelo agente: um segmento
-ffmpeg por cena (still + Ken Burns conforme a câmera do mapa, ou clipe
-de vídeo ≤ 8 s; narração; SFX a −18 dB), concatenação, `loudnorm` em
-duas passadas para −14 LUFS (a passada 2 preserva o vídeo com
-`-c:v copy`), legendas queimadas com o filtro `subtitles` e capítulos
-muxados do ffmetadata. Sem `--approve`, só valida e relata.
+`render-manifest.json` e dos assets da pasta `--assets-dir`:
+
+1. **Segmento por cena (`_build_scene_segment`, V20):** still + Ken Burns
+   conforme a câmera do mapa (ou clipe de vídeo ≤ 8 s, V13); narração `[1:a]`
+   e eventuais SFX `[2+n:a]` a −18 dB. **Guardrail V20:** mesmo quando a cena
+   usa clipe de vídeo (`visual_kind == "video"`), o áudio nativo `[0:a]` do
+   clipe é sempre descartado (`-map [v] -map [a]` mapeia apenas narração + SFX).
+2. **Concatenação:** junta todos os segmentos em ordem (`concat.mp4`).
+3. **Mixagem automática de música com ducking (v0.5.0, V08):** após concatenar,
+   `_resolve_music_path(manifest, assets_dir)` procura `manifest["music"]["file"]`
+   (absoluto ou relativo a `assets_dir`) e, na falta dele, verifica
+   `musica.mp3` ou `musica.wav` na raiz de `assets_dir`. Quando encontra uma
+   trilha, `_mix_background_music()` executa o `ffmpeg` com `-stream_loop -1`,
+   `atrim`, `volume=-16dB`, `asplit=2[voice][sc]`,
+   `sidechaincompress=threshold=0.03:ratio=8:attack=15:release=300` e
+   `amix=inputs=2:duration=first:dropout_transition=2` gerando `mixed.mp4`
+   **antes** do `loudnorm` (mantendo `-c:v copy`). Sem trilha, segue direto de
+   `concat.mp4`. O retorno de `render_video()` registra `music_mixed` (`bool`)
+   e `music_file`.
+4. **Loudness e finalização:** `loudnorm` em duas passadas para −14 LUFS
+   (a passada 2 preserva o vídeo com `-c:v copy`), legendas queimadas com o
+   filtro `subtitles` e capítulos muxados do `ffmetadata`. Sem `--approve`,
+   apenas valida e relata.
 
 ## 4. Áudio
 
-Mix com ducking de -6 dB da música sob a narração e alvo de loudness
-**-14 LUFS** (normalização do YouTube). Ver `stages/music.py`.
+Mix com ducking automático da música sob a narração e alvo de loudness
+**-14 LUFS** (normalização do YouTube). Ver `stages/music.py` e §6 acima.
 
 **Passo final obrigatório (pesquisa 2026-12-04, `docs/RESEARCH.md` §3.3):**
 `loudnorm` em **duas passadas** para -14 LUFS / pico -1 dBFS / LRA 11 —
 passo 1 mede (`loudnorm=I=-14:TP=-1:LRA=11:print_format=json`), passo 2
 aplica com os valores medidos e `linear=true`. Single-pass é aproximado
 e bombeia em fala real. Ducking com `sidechaincompress` (música
-comprimida pela voz): threshold 0,02–0,05, ratio 8, attack 5–20 ms,
-release 200–500 ms; música a 15–20% do nível da narração quando não há
-ducking. Receita completa em `docs/PRODUCTION_GUIDE.md` §6.
+comprimida pela voz): threshold 0,02–0,05 (padrão `0.03` em `muse_render.py`),
+ratio 8, attack 5–20 ms (padrão `15`), release 200–500 ms (padrão `300`)
+aplicado antes do `loudnorm`. Receita manual adicional em `docs/PRODUCTION_GUIDE.md` §6.

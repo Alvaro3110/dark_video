@@ -1,11 +1,11 @@
-"""Estágio — execução da narração cena a cena (ElevenLabs ou Piper local).
+"""Estágio — execução da narração cena a cena (ElevenLabs, Google TTS ou Piper).
 
 Planeja chunks por cena reutilizando ``stages/narration.py`` (máx. 2.500
 caracteres por chunk, sem misturar cenas), estima custo a partir de
-``config/providers.yaml`` (nunca taxas fixas) e aplica dry-run honesto
-por padrão (V09/V10/V17). Com ``--approve`` e provedor disponível,
-sintetiza um áudio por cena, concatena múltiplos chunks com ffmpeg e mede
-a duração real com ffprobe. Ver ``specs/NARRATE.md``.
+``config/providers.yaml`` ou ``GoogleTTSProvider`` (nunca taxas fixas) e
+aplica dry-run honesto por padrão (V09/V10/V17). Com ``--approve`` e
+provedor disponível, sintetiza um áudio por cena, concatena múltiplos
+chunks com ffmpeg e mede a duração real com ffprobe. Ver ``specs/NARRATE.md``.
 """
 
 from __future__ import annotations
@@ -20,13 +20,14 @@ from dark_video_generator.config import ElevenLabsConfig
 from dark_video_generator.models import NarrationChunk, PromptPack
 from dark_video_generator.observability.cost import estimate_elevenlabs_cost
 from dark_video_generator.observability.cost_ledger import LedgerEntry, append_entry, utcnow_iso
+from dark_video_generator.providers.google_tts import GoogleTTSProvider
 from dark_video_generator.providers.registry import ProviderRegistry
 from dark_video_generator.stages.narration import chunk_narration
 from dark_video_generator.stages.word_srt import ffprobe_duration
 
 NL = chr(10)
 VALID_NAMINGS = ("muse", "legacy")
-VALID_PROVIDERS = ("auto", "elevenlabs", "piper")
+VALID_PROVIDERS = ("auto", "elevenlabs", "google-tts", "piper")
 
 
 @dataclass
@@ -84,14 +85,12 @@ def resolve_narration_provider(
             f"provedor inválido: '{requested}' (válidos: {', '.join(VALID_PROVIDERS)})"
         )
     if requested == "auto":
-        elevenlabs = registry.get("elevenlabs")
-        if elevenlabs is not None and elevenlabs.is_available():
-            return ("elevenlabs", elevenlabs)
-        piper = registry.get("piper-tts")
-        if piper is not None and piper.is_available():
-            return ("piper-tts", piper)
+        for candidate in ("elevenlabs", "google-tts", "piper-tts"):
+            provider = registry.get(candidate)
+            if provider is not None and provider.is_available():
+                return (candidate, provider)
         return ("none", None)
-    target_name = "piper-tts" if requested == "piper" else "elevenlabs"
+    target_name = "piper-tts" if requested == "piper" else requested
     provider = registry.get(target_name)
     return (target_name, provider if provider is not None and provider.is_available() else None)
 
@@ -148,6 +147,11 @@ def build_narration_plan(
         estimated_cost_usd = 0.0
         model_id = "piper-tts"
         voice_id = os.environ.get("PIPER_VOICE_MODEL", "")
+        verified_at = ""
+    elif provider_name == "google-tts":
+        estimated_cost_usd = GoogleTTSProvider().estimate_cost_usd(total_chars)
+        model_id = "google-cloud-tts"
+        voice_id = os.environ.get("GOOGLE_TTS_VOICE") or "pt-BR-Neural2-B"
         verified_at = ""
     else:
         cost = estimate_elevenlabs_cost(total_chars, elevenlabs_config)
@@ -308,7 +312,7 @@ def _synthesize_piper_scene(provider: object, scene: SceneNarrationPlan, final_p
         _concat_audio_files(part_paths, final_path, scene.scene_number)
 
 
-def _synthesize_elevenlabs_scene(
+def _synthesize_audio_bytes_scene(
     provider: object,
     provider_name: str,
     scene: SceneNarrationPlan,
@@ -344,12 +348,18 @@ def _measure_audio(measure_fn, path: str) -> float | None:
 
 
 def _record_ledger(ledger_path: str, plan: NarrationExecutionPlan, *, dry_run: bool) -> None:
-    is_piper = plan.provider_name == "piper-tts"
-    total_usd = 0.0 if is_piper else plan.estimated_cost_usd
-    if is_piper or plan.total_chars <= 0:
+    if plan.provider_name == "piper-tts":
+        total_usd = 0.0
         unit_price = 0.0
+        source = "local (piper-tts)"
+    elif plan.provider_name == "google-tts":
+        total_usd = plan.estimated_cost_usd
+        unit_price = round(total_usd / plan.total_chars, 6) if plan.total_chars > 0 else 0.0
+        source = "cloud.google.com/text-to-speech/pricing"
     else:
-        unit_price = round(total_usd / plan.total_chars, 6)
+        total_usd = plan.estimated_cost_usd
+        unit_price = round(total_usd / plan.total_chars, 6) if plan.total_chars > 0 else 0.0
+        source = "elevenlabs.io/pricing"
     append_entry(
         ledger_path,
         LedgerEntry(
@@ -364,7 +374,7 @@ def _record_ledger(ledger_path: str, plan: NarrationExecutionPlan, *, dry_run: b
             total_usd=total_usd,
             price_unverified=False,
             dry_run=dry_run,
-            source="local (piper-tts)" if is_piper else "elevenlabs.io/pricing",
+            source=source,
             verified_at=plan.verified_at,
         ),
     )
@@ -377,12 +387,19 @@ def _check_provider_available(provider: object | None, provider_name: str) -> No
         raise RuntimeError(
             "Provedor Piper indisponível: configure PIPER_VOICE_MODEL no .env "
             "ou ambiente com o caminho do modelo .onnx (ou configure ELEVENLABS_API_KEY "
-            "e ELEVENLABS_VOICE_ID no .env) — nenhum áudio foi produzido."
+            "e ELEVENLABS_VOICE_ID no .env, ou GOOGLE_API_KEY) — nenhum áudio foi produzido."
+        )
+    if provider_name == "google-tts":
+        raise RuntimeError(
+            "Provedor Google TTS indisponível: configure GOOGLE_API_KEY no .env "
+            "(ou configure ELEVENLABS_API_KEY e ELEVENLABS_VOICE_ID para ElevenLabs, "
+            "ou PIPER_VOICE_MODEL para Piper local) — nenhum áudio foi produzido."
         )
     raise RuntimeError(
         "Provedor de narração indisponível: configure ELEVENLABS_API_KEY e "
-        "ELEVENLABS_VOICE_ID no .env (ElevenLabs), ou configure PIPER_VOICE_MODEL "
-        "com o caminho do modelo .onnx (Piper local) — nenhum áudio foi produzido."
+        "ELEVENLABS_VOICE_ID no .env (ElevenLabs), GOOGLE_API_KEY (Google TTS) "
+        "ou PIPER_VOICE_MODEL com o caminho do modelo .onnx (Piper local) — "
+        "nenhum áudio foi produzido."
     )
 
 
@@ -431,7 +448,7 @@ def synthesize_narration(
         if plan.provider_name == "piper-tts":
             _synthesize_piper_scene(provider, scene, final_path)  # type: ignore[arg-type]
         else:
-            _synthesize_elevenlabs_scene(
+            _synthesize_audio_bytes_scene(
                 provider, plan.provider_name, scene, final_path  # type: ignore[arg-type]
             )
         files.append(

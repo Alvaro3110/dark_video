@@ -487,86 +487,126 @@ def normalize_loudness(input_path: str, output_path: str) -> None:
     )
 
 
-def render_video(manifest: dict, assets_dir: str, out_dir: str, validation: ValidationReport) -> dict:
-    """Monta o vídeo: segmentos por cena → concat → loudnorm → legendas → capítulos."""
-    if not shutil.which("ffmpeg"):
-        raise RuntimeError("ffmpeg não encontrado no PATH (V12)")
-    width, height = manifest["video"]["resolution"]
-    tmp_dir = os.path.join(out_dir, ".render-tmp")
-    os.makedirs(tmp_dir, exist_ok=True)
-    segments: list[str] = []
-    sfx_plan = manifest.get("sfx_plan") or {}
-    sfx_by_scene: dict[int, list[dict]] = {}
-    for event in sfx_plan.get("events", []):
-        if event.get("file"):
-            sfx_by_scene.setdefault(int(event.get("scene_index", 0)), []).append(event)
+def _resolve_music_path(manifest: dict, assets_dir: str) -> str | None:
+    """Resolve a trilha de fundo pelo manifest (music.file) ou na raiz de assets_dir."""
+    raw_ref = (manifest.get("music") or {}).get("file")
+    file_ref = str(raw_ref).strip() if raw_ref else ""
+    if file_ref:
+        candidate = file_ref if os.path.isabs(file_ref) else os.path.join(assets_dir, file_ref)
+        if os.path.isfile(candidate):
+            return candidate
+    for name in ("musica.mp3", "musica.wav"):
+        candidate = os.path.join(assets_dir, name)
+        if os.path.isfile(candidate):
+            return candidate
+    return None
 
-    for scene, item in zip(manifest.get("scenes", []), validation.scenes):
-        idx = int(scene.get("index", 0))
-        duration = float(scene.get("end_sec", 0)) - float(scene.get("start_sec", 0))
-        segment = os.path.join(tmp_dir, f"segmento_{idx:02d}.mp4")
-        visual_path = os.path.join(assets_dir, item.visual_file or "")
-        narration_path = os.path.join(assets_dir, item.narration_file or "")
-        inputs: list[str] = []
-        if item.visual_kind == "video":
-            inputs += ["-stream_loop", "-1", "-i", visual_path]
-        else:
-            inputs += ["-loop", "1", "-framerate", "30", "-i", visual_path]
-        inputs += ["-i", narration_path]
-        sfx_inputs = sfx_by_scene.get(idx - 1, [])
-        for event in sfx_inputs:
-            path = event["file"]
-            if not os.path.isabs(path):
-                path = os.path.join(assets_dir, path)
-            inputs += ["-i", path]
-        if item.visual_kind == "video":
-            vfilter = (
-                f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[v]"
-            )
-        else:
-            vfilter = f"[0:v]{_camera_filter(str(scene.get('camera', '')), width, height, duration)}[v]"
-        audio_parts = [f"[1:a]apad,atrim=0:{duration:.2f}[a0]"]
-        mix_inputs = ["[a0]"]
-        for n, event in enumerate(sfx_inputs):
-            at_ms = int(max(float(event.get("at_sec", 0)) - float(scene.get("start_sec", 0)), 0) * 1000)
-            audio_parts.append(
-                f"[{2 + n}:a]volume={float(event.get('level_db', -18)):.0f}dB,"
-                f"adelay={at_ms}:all=1,apad,atrim=0:{duration:.2f}[s{n}]"
-            )
-            mix_inputs.append(f"[s{n}]")
-        if len(mix_inputs) > 1:
-            audio_parts.append(f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first[a]")
-        else:
-            audio_parts.append("[a0]anull[a]")
-        filter_complex = ";".join([vfilter] + audio_parts)
-        _run_ffmpeg(
-            ["ffmpeg", "-y"] + inputs + [
-                "-filter_complex", filter_complex,
-                "-map", "[v]", "-map", "[a]",
-                "-t", f"{duration:.2f}",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
-                segment,
-            ],
-            f"segmento cena {idx}",
-        )
-        segments.append(segment)
 
-    concat_list = os.path.join(tmp_dir, "segmentos.txt")
-    with open(concat_list, "w", encoding="utf-8") as f:
-        for segment in segments:
-            # Caminhos absolutos: o demuxer concat resolve relativos em
-            # relação ao diretório do arquivo de lista, não ao cwd.
-            f.write(f"file '{os.path.abspath(segment)}'\n")
-    concat_path = os.path.join(tmp_dir, "concat.mp4")
-    _run_ffmpeg(
-        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_list,
-         "-c", "copy", concat_path],
-        "concatenação",
+def _mix_background_music(
+    concat_path: str,
+    music_path: str,
+    output_path: str,
+    duration_sec: float,
+) -> None:
+    """Aplica ducking automático da música de fundo sob a narração via ffmpeg (V08)."""
+    filter_complex = (
+        f"[1:a]atrim=0:{duration_sec:.2f},asetpts=PTS-STARTPTS,volume=-16dB[bg];"
+        "[0:a]asplit=2[voice][sc];"
+        "[bg][sc]sidechaincompress=threshold=0.03:ratio=8:attack=15:release=300[ducked];"
+        "[voice][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]"
     )
-    loud_path = os.path.join(tmp_dir, "loud.mp4")
-    normalize_loudness(concat_path, loud_path)
+    _run_ffmpeg(
+        [
+            "ffmpeg", "-y",
+            "-i", concat_path,
+            "-stream_loop", "-1", "-i", music_path,
+            "-filter_complex", filter_complex,
+            "-map", "0:v", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac",
+            "-t", f"{duration_sec:.2f}",
+            output_path,
+        ],
+        "mixagem música + ducking",
+    )
 
+
+def _build_scene_segment(
+    scene: dict,
+    item: SceneValidation,
+    assets_dir: str,
+    tmp_dir: str,
+    width: int,
+    height: int,
+    sfx_inputs: list[dict],
+) -> str:
+    """Monta um segmento MP4 por cena (visual + narração + SFX opcionais).
+
+    Guardrail V20 (uma só camada de áudio por vez): mesmo quando
+    ``item.visual_kind == "video"``, o áudio nativo do clipe (``[0:a]``) é
+    descartado — ``-map [a]`` recebe exclusivamente ``[1:a]`` (narração) e
+    eventuais SFX (``[2+n:a]``), nunca ``[0:a]``.
+    """
+    idx = int(scene.get("index", 0))
+    duration = float(scene.get("end_sec", 0)) - float(scene.get("start_sec", 0))
+    segment = os.path.join(tmp_dir, f"segmento_{idx:02d}.mp4")
+    visual_path = os.path.join(assets_dir, item.visual_file or "")
+    narration_path = os.path.join(assets_dir, item.narration_file or "")
+    inputs: list[str] = []
+    if item.visual_kind == "video":
+        inputs += ["-stream_loop", "-1", "-i", visual_path]
+    else:
+        inputs += ["-loop", "1", "-framerate", "30", "-i", visual_path]
+    inputs += ["-i", narration_path]
+    for event in sfx_inputs:
+        path = event["file"]
+        if not os.path.isabs(path):
+            path = os.path.join(assets_dir, path)
+        inputs += ["-i", path]
+    if item.visual_kind == "video":
+        vfilter = (
+            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[v]"
+        )
+    else:
+        vfilter = f"[0:v]{_camera_filter(str(scene.get('camera', '')), width, height, duration)}[v]"
+    # V20: uma só camada de áudio — [a] vem exclusivamente de [1:a] (narração)
+    # + eventuais SFX ([2+n:a]); [0:a] (áudio nativo de clipe) nunca é mapeado.
+    audio_parts = [f"[1:a]apad,atrim=0:{duration:.2f}[a0]"]
+    mix_inputs = ["[a0]"]
+    for n, event in enumerate(sfx_inputs):
+        at_ms = int(max(float(event.get("at_sec", 0)) - float(scene.get("start_sec", 0)), 0) * 1000)
+        audio_parts.append(
+            f"[{2 + n}:a]volume={float(event.get('level_db', -18)):.0f}dB,"
+            f"adelay={at_ms}:all=1,apad,atrim=0:{duration:.2f}[s{n}]"
+        )
+        mix_inputs.append(f"[s{n}]")
+    if len(mix_inputs) > 1:
+        audio_parts.append(f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first[a]")
+    else:
+        audio_parts.append("[a0]anull[a]")
+    filter_complex = ";".join([vfilter] + audio_parts)
+    _run_ffmpeg(
+        ["ffmpeg", "-y"] + inputs + [
+            "-filter_complex", filter_complex,
+            "-map", "[v]", "-map", "[a]",
+            "-t", f"{duration:.2f}",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            segment,
+        ],
+        f"segmento cena {idx}",
+    )
+    return segment
+
+
+def _burn_subtitles_and_chapters(
+    manifest: dict,
+    validation: ValidationReport,
+    assets_dir: str,
+    tmp_dir: str,
+    video_path: str,
+    final_path: str,
+) -> tuple[str, str]:
+    """Queima legendas (SRT dos assets ou estimado) e muxa capítulos ffmetadata."""
     srt_path = None
     for name in ("legenda-palavras.srt", "narracao.srt"):
         candidate = os.path.join(assets_dir, name)
@@ -585,7 +625,6 @@ def render_video(manifest: dict, assets_dir: str, out_dir: str, validation: Vali
     with open(ffmetadata_path, "w", encoding="utf-8") as f:
         f.write(build_ffmetadata(pack))
 
-    final_path = os.path.join(out_dir, manifest.get("output", {}).get("file", "video_final.mp4"))
     font = None
     for candidate in (
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -596,14 +635,80 @@ def render_video(manifest: dict, assets_dir: str, out_dir: str, validation: Vali
             break
     subtitles_filter = f"subtitles='{_escape_filter_path(srt_path)}'"
     if font:
-        subtitles_filter += f":force_style='FontName=DejaVu Sans,FontSize=22,PrimaryColour=&HFFFFFF&,OutlineColour=&H80000000&,BorderStyle=1,Outline=1'"
+        subtitles_filter += (
+            ":force_style='FontName=DejaVu Sans,FontSize=22,"
+            "PrimaryColour=&HFFFFFF&,OutlineColour=&H80000000&,BorderStyle=1,Outline=1'"
+        )
     _run_ffmpeg(
-        ["ffmpeg", "-y", "-i", loud_path, "-i", ffmetadata_path,
-         "-vf", subtitles_filter,
-         "-map", "0:v", "-map", "0:a", "-map_metadata", "1",
-         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
-         final_path],
+        [
+            "ffmpeg", "-y", "-i", video_path, "-i", ffmetadata_path,
+            "-vf", subtitles_filter,
+            "-map", "0:v", "-map", "0:a", "-map_metadata", "1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy",
+            final_path,
+        ],
         "legendas + capítulos",
+    )
+    return srt_origin, srt_path
+
+
+def render_video(manifest: dict, assets_dir: str, out_dir: str, validation: ValidationReport) -> dict:
+    """Monta o vídeo: segmentos → concat → música (opcional) → loudnorm → legendas → capítulos."""
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("ffmpeg não encontrado no PATH (V12)")
+    width, height = manifest["video"]["resolution"]
+    tmp_dir = os.path.join(out_dir, ".render-tmp")
+    os.makedirs(tmp_dir, exist_ok=True)
+    sfx_plan = manifest.get("sfx_plan") or {}
+    sfx_by_scene: dict[int, list[dict]] = {}
+    for event in sfx_plan.get("events", []):
+        if event.get("file"):
+            sfx_by_scene.setdefault(int(event.get("scene_index", 0)), []).append(event)
+
+    segments = [
+        _build_scene_segment(
+            scene,
+            item,
+            assets_dir,
+            tmp_dir,
+            width,
+            height,
+            sfx_by_scene.get(int(scene.get("index", 0)) - 1, []),
+        )
+        for scene, item in zip(manifest.get("scenes", []), validation.scenes)
+    ]
+
+    concat_list = os.path.join(tmp_dir, "segmentos.txt")
+    with open(concat_list, "w", encoding="utf-8") as f:
+        for segment in segments:
+            # Caminhos absolutos: o demuxer concat resolve relativos em
+            # relação ao diretório do arquivo de lista, não ao cwd.
+            f.write(f"file '{os.path.abspath(segment)}'\n")
+    concat_path = os.path.join(tmp_dir, "concat.mp4")
+    _run_ffmpeg(
+        ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_list,
+         "-c", "copy", concat_path],
+        "concatenação",
+    )
+
+    music_path = _resolve_music_path(manifest, assets_dir)
+    if music_path:
+        mixed_path = os.path.join(tmp_dir, "mixed.mp4")
+        mix_duration = validation.total_duration_sec or sum(
+            float(s.get("end_sec", 0)) - float(s.get("start_sec", 0))
+            for s in manifest.get("scenes", [])
+        )
+        _mix_background_music(concat_path, music_path, mixed_path, mix_duration)
+        loud_input = mixed_path
+    else:
+        loud_input = concat_path
+
+    loud_path = os.path.join(tmp_dir, "loud.mp4")
+    normalize_loudness(loud_input, loud_path)
+
+    final_path = os.path.join(out_dir, manifest.get("output", {}).get("file", "video_final.mp4"))
+    srt_origin, srt_path = _burn_subtitles_and_chapters(
+        manifest, validation, assets_dir, tmp_dir, loud_path, final_path
     )
     shutil.rmtree(tmp_dir, ignore_errors=True)
     probe = probe_file(final_path)
@@ -614,6 +719,8 @@ def render_video(manifest: dict, assets_dir: str, out_dir: str, validation: Vali
         "srt_origin": srt_origin,
         "srt_file": srt_path,
         "segments": len(segments),
+        "music_mixed": bool(music_path),
+        "music_file": os.path.basename(music_path) if music_path else None,
     }
 
 

@@ -12,8 +12,10 @@ from dark_video_generator.config import ElevenLabsConfig, load_providers_config
 from dark_video_generator.models import PromptPack
 from dark_video_generator.observability.cost_ledger import load_entries, summarize
 from dark_video_generator.providers.base import BaseProvider
+from dark_video_generator.providers.google_tts import GoogleTTSProvider
 from dark_video_generator.providers.registry import ProviderRegistry
 from dark_video_generator.stages.narrate import (
+    VALID_PROVIDERS,
     NarrationExecutionPlan,
     build_narration_plan,
     narration_plan_to_dict,
@@ -83,6 +85,8 @@ def test_scene_audio_filename_muse_e_legacy():
     assert scene_audio_filename(1, provider_name="elevenlabs", naming="muse") == "narracao-cena01.mp3"
     assert scene_audio_filename(10, provider_name="elevenlabs", naming="muse") == "narracao-cena10.mp3"
     assert scene_audio_filename(2, provider_name="elevenlabs", naming="legacy") == "narracao_02.mp3"
+    assert scene_audio_filename(1, provider_name="google-tts", naming="muse") == "narracao-cena01.mp3"
+    assert scene_audio_filename(4, provider_name="google-tts", naming="legacy") == "narracao_04.mp3"
     assert scene_audio_filename(1, provider_name="piper-tts", naming="muse") == "narracao-cena01.wav"
     assert scene_audio_filename(3, provider_name="piper-tts", naming="legacy") == "narracao_03.wav"
     assert scene_audio_filename(1, provider_name="none", naming="muse") == "narracao-cena01.mp3"
@@ -372,3 +376,211 @@ def test_narration_plan_to_markdown_dry_run_vs_aprovado(pack):
     md_ok = narration_plan_to_markdown(plan, dry_run=False)
     assert "Plano de narração (dry-run): nenhum áudio foi produzido." not in md_ok
     assert "gerado" not in md_ok.lower()
+
+
+def test_resolve_narration_provider_fallback_google_tts():
+    assert VALID_PROVIDERS == ("auto", "elevenlabs", "google-tts", "piper")
+
+    el_ok = _StubProvider("elevenlabs", available=True)
+    el_off = _StubProvider("elevenlabs", available=False)
+    google_ok = _StubProvider("google-tts", available=True)
+    google_off = _StubProvider("google-tts", available=False)
+    piper_ok = _StubProvider("piper-tts", available=True)
+
+    # Todos disponíveis: auto prefere elevenlabs, mas aceita --provider google-tts explícito
+    reg_all = ProviderRegistry()
+    reg_all.register(el_ok)
+    reg_all.register(google_ok)
+    reg_all.register(piper_ok)
+    assert resolve_narration_provider("auto", reg_all) == ("elevenlabs", el_ok)
+    assert resolve_narration_provider("google-tts", reg_all) == ("google-tts", google_ok)
+    assert resolve_narration_provider("piper", reg_all) == ("piper-tts", piper_ok)
+
+    # ElevenLabs ausente -> fallback automático escolhe google-tts antes do piper-tts
+    reg_no_el = ProviderRegistry()
+    reg_no_el.register(el_off)
+    reg_no_el.register(google_ok)
+    reg_no_el.register(piper_ok)
+    assert resolve_narration_provider("auto", reg_no_el) == ("google-tts", google_ok)
+    assert resolve_narration_provider("elevenlabs", reg_no_el) == ("elevenlabs", None)
+    assert resolve_narration_provider("google-tts", reg_no_el) == ("google-tts", google_ok)
+
+    # ElevenLabs e Google TTS ausentes -> cai para piper-tts; google-tts explícito retorna None
+    reg_piper_only = ProviderRegistry()
+    reg_piper_only.register(el_off)
+    reg_piper_only.register(google_off)
+    reg_piper_only.register(piper_ok)
+    assert resolve_narration_provider("auto", reg_piper_only) == ("piper-tts", piper_ok)
+    assert resolve_narration_provider("google-tts", reg_piper_only) == ("google-tts", None)
+
+    # Registry sem google-tts registrado
+    reg_empty = ProviderRegistry()
+    assert resolve_narration_provider("google-tts", reg_empty) == ("google-tts", None)
+
+
+def test_build_narration_plan_google_tts_custo_voz_e_ledger_dry_run(tmp_path, monkeypatch):
+    long_text = " ".join(f"Frase {i} de teste para estimativa do Google Cloud TTS." for i in range(40))
+    data = make_pack_dict(
+        duration_min=1,
+        chapters=[{"time": "00:00", "title": "Único", "start_sec": 0}],
+        scenes=[{
+            "start_sec": 0, "end_sec": 60, "narration": long_text,
+            "visual_direction": "Mapa.", "broll_prompts": ["mapa"],
+        }],
+    )
+    pack = PromptPack.from_dict(data)
+    cfg = _config_from_yaml()
+
+    monkeypatch.delenv("GOOGLE_TTS_VOICE", raising=False)
+    plan = build_narration_plan(pack, provider_name="google-tts", elevenlabs_config=cfg)
+    expected_cost = GoogleTTSProvider().estimate_cost_usd(plan.total_chars)
+    assert expected_cost > 0.0
+    assert plan.provider_name == "google-tts"
+    assert plan.model_id == "google-cloud-tts"
+    assert plan.voice_id == "pt-BR-Neural2-B"
+    assert plan.verified_at == ""
+    assert plan.estimated_cost_usd == expected_cost
+    assert plan.scenes[0].filename == "narracao-cena01.mp3"
+
+    monkeypatch.setenv("GOOGLE_TTS_VOICE", "pt-BR-Wavenet-B")
+    plan_custom = build_narration_plan(pack, provider_name="google-tts", elevenlabs_config=cfg)
+    assert plan_custom.voice_id == "pt-BR-Wavenet-B"
+
+    stub = _StubProvider("google-tts", available=True, audio_bytes=b"MP3")
+    out_dir = tmp_path / "google-dry"
+    ledger = tmp_path / "cost-ledger.jsonl"
+    result = synthesize_narration(
+        plan, str(out_dir), provider=stub, approve=False, ledger_path=str(ledger)
+    )
+    assert result["ok"] is True
+    assert result["dry_run"] is True
+    assert result["produced"] is False
+    assert result["provider"] == "google-tts"
+    assert stub.calls == []
+
+    plan_md = Path(result["plan_md"]).read_text(encoding="utf-8")
+    assert "Plano de narração (dry-run): nenhum áudio foi produzido." in plan_md
+    assert "gerado" not in plan_md.lower()
+    assert "google-cloud-tts" in plan_md
+
+    entries = load_entries(str(ledger))
+    assert len(entries) == 1
+    assert entries[0].provider == "google-tts"
+    assert entries[0].source == "cloud.google.com/text-to-speech/pricing"
+    assert entries[0].total_usd == expected_cost
+    assert entries[0].unit_price_usd == round(expected_cost / plan.total_chars, 6)
+    assert entries[0].dry_run is True
+    assert entries[0].verified_at == ""
+    assert summarize(entries)["total_real_usd"] == 0.0
+
+    empty_plan = NarrationExecutionPlan(
+        title="Vazio",
+        provider_name="google-tts",
+        model_id="google-cloud-tts",
+        voice_id="pt-BR-Neural2-B",
+        scenes=[],
+        total_chars=0,
+        total_chunks=0,
+        estimated_sec=0.0,
+        estimated_cost_usd=0.0,
+        budget_usd=5.0,
+        budget_exceeded=False,
+        verified_at="",
+    )
+    ledger_zero = tmp_path / "zero-ledger.jsonl"
+    synthesize_narration(
+        empty_plan, str(tmp_path / "zero-dry"), provider=None, approve=False, ledger_path=str(ledger_zero)
+    )
+    zero_entries = load_entries(str(ledger_zero))
+    assert len(zero_entries) == 1
+    assert zero_entries[0].provider == "google-tts"
+    assert zero_entries[0].source == "cloud.google.com/text-to-speech/pricing"
+    assert zero_entries[0].unit_price_usd == 0.0
+    assert zero_entries[0].total_usd == 0.0
+
+
+def test_approve_google_tts_indisponivel_falha_honestamente(tmp_path, pack):
+    cfg = _config_from_yaml()
+    plan = build_narration_plan(pack, provider_name="google-tts", elevenlabs_config=cfg)
+
+    with pytest.raises(RuntimeError, match="GOOGLE_API_KEY") as exc_none:
+        synthesize_narration(plan, str(tmp_path / "sem-google-none"), provider=None, approve=True)
+    msg_none = str(exc_none.value)
+    assert ".env" in msg_none
+    assert "nenhum áudio foi produzido" in msg_none
+    assert "gerado" not in msg_none.lower()
+
+    unavailable = _StubProvider("google-tts", available=False)
+    with pytest.raises(RuntimeError, match="GOOGLE_API_KEY"):
+        synthesize_narration(
+            plan, str(tmp_path / "sem-google-stub"), provider=unavailable, approve=True
+        )
+
+
+def test_approve_google_tts_stub_multichunk_e_ledger(tmp_path, monkeypatch):
+    monkeypatch.delenv("GOOGLE_TTS_VOICE", raising=False)
+    chunk_a = "Primeira frase suficientemente longa da cena um para forçar o corte em múltiplos chunks de narração no Google Cloud TTS."
+    chunk_b = "Segunda frase suficientemente longa da cena um para garantir que o segundo chunk também contribua no cálculo de custo."
+    chunk_c = "Terceira frase longa para fechar mais de trezentos e cinquenta caracteres e confirmar o custo diferente de zero."
+    data = make_pack_dict(
+        duration_min=1,
+        chapters=[{"time": "00:00", "title": "Único", "start_sec": 0}],
+        scenes=[
+            {
+                "start_sec": 0,
+                "end_sec": 40,
+                "narration": f"{chunk_a} {chunk_b} {chunk_c}",
+                "visual_direction": "Mapa.",
+                "broll_prompts": ["mapa"],
+            },
+            {
+                "start_sec": 40,
+                "end_sec": 60,
+                "narration": "Cena dois curta em único chunk.",
+                "visual_direction": "Gráfico.",
+                "broll_prompts": ["gráfico"],
+            },
+        ],
+    )
+    pack = PromptPack.from_dict(data)
+    cfg = _config_from_yaml(max_chars=180)
+    plan = build_narration_plan(pack, provider_name="google-tts", elevenlabs_config=cfg)
+    assert len(plan.scenes[0].chunks) >= 2
+    assert len(plan.scenes[1].chunks) == 1
+    assert plan.estimated_cost_usd > 0.0
+
+    mp3_bytes = _make_sine_audio_bytes(tmp_path, "google-chunk", ext="mp3", duration_sec=0.8)
+    stub = _StubProvider("google-tts", available=True, audio_bytes=mp3_bytes)
+    out_dir = tmp_path / "google-multi"
+    ledger = tmp_path / "cost-ledger.jsonl"
+
+    report = synthesize_narration(
+        plan, str(out_dir), provider=stub, approve=True, ledger_path=str(ledger)
+    )
+    assert report["ok"] is True
+    assert report["dry_run"] is False
+    assert report["produced"] is True
+    assert report["provider"] == "google-tts"
+    assert len(stub.calls) == plan.total_chunks
+    assert all(call["dry_run"] is False for call in stub.calls)
+
+    cena1_mp3 = out_dir / "narracao-cena01.mp3"
+    cena2_mp3 = out_dir / "narracao-cena02.mp3"
+    assert cena1_mp3.is_file()
+    assert cena2_mp3.is_file()
+    assert cena2_mp3.read_bytes() == mp3_bytes
+    assert report["files"][0]["chunks"] == len(plan.scenes[0].chunks)
+    assert report["files"][0]["measured_sec"] == pytest.approx(
+        0.8 * len(plan.scenes[0].chunks), abs=0.3
+    )
+    assert report["files"][1]["chunks"] == 1
+    assert report["files"][1]["measured_sec"] == pytest.approx(0.8, abs=0.25)
+
+    entries = load_entries(str(ledger))
+    assert len(entries) == 1
+    assert entries[0].provider == "google-tts"
+    assert entries[0].source == "cloud.google.com/text-to-speech/pricing"
+    assert entries[0].dry_run is False
+    assert entries[0].total_usd == plan.estimated_cost_usd
+    assert entries[0].unit_price_usd == round(plan.estimated_cost_usd / plan.total_chars, 6)
+    assert summarize(entries)["total_real_usd"] == plan.estimated_cost_usd

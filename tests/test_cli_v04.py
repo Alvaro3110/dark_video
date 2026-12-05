@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -72,11 +73,14 @@ class _StubElevenLabs(BaseProvider):
 
 
 def test_version_040(capsys):
-    assert dark_video_generator.__version__ == "0.4.0"
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
+    assert match is not None
+    assert dark_video_generator.__version__ == match.group(1)
     with pytest.raises(SystemExit) as exc:
         cli_mod.main(["--version"])
     assert exc.value.code == 0
-    assert "0.4.0" in capsys.readouterr().out
+    assert dark_video_generator.__version__ in capsys.readouterr().out
 
 
 def test_stages_reexporta_narrate_e_retime():

@@ -27,14 +27,22 @@
   }
   function api(path, opts) {
     return fetch(path, opts).then(function (res) {
-      return res.json().then(function (data) {
-        if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) {
+          var err = new Error((data && data.error) || ("HTTP " + res.status));
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
         return data;
       });
     });
   }
   function post(path, body) {
     return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function fileUrl(relPath) {
+    return "/files/" + String(relPath || "").split("/").map(encodeURIComponent).join("/");
   }
 
   /* ---------- navegação ---------- */
@@ -79,7 +87,80 @@
   });
 
   /* ---------- dashboard ---------- */
+  function envRow(name, ok, detail, optional) {
+    var dotCls = ok ? "ok" : (optional ? "warn" : "bad");
+    var pillCls = ok ? "pill-ok" : (optional ? "pill-warn" : "pill-bad");
+    var label = ok ? "OK" : (optional ? "OPCIONAL" : "PENDENTE");
+    return "<div class='env-item'>" +
+      "<div class='env-item-title'><span class='dot " + dotCls + "'></span><strong>" + esc(name) + "</strong> " +
+      "<span class='" + pillCls + "'>" + label + "</span></div>" +
+      "<div class='muted'>" + esc(detail) + "</div></div>";
+  }
+  function renderEnvStatus(env) {
+    var p = env.providers || {};
+    var t = env.tools || {};
+    var el = p.elevenlabs || {};
+    var gtts = p.google_tts || {};
+    var img = p.google_imagen || {};
+    var veo = p.google_veo || {};
+    var piper = p.piper_tts || {};
+    var html = "";
+    if (env.mode === "vercel") {
+      html += "<div class='status warn'>" + esc(env.note || "Modo demo Vercel: execução real ocorre apenas localmente.") + "</div>";
+    } else {
+      var ready = !!env.ready_for_full_production;
+      html += "<div class='status " + (ready ? "ok" : "warn") + "'>" +
+        (ready
+          ? "Ambiente completo pronto para narração, visuais e renderização MP4."
+          : "Ambiente incompleto para produção completa — planejamento (dry-run) e roteiro funcionam normalmente.") +
+        "</div>";
+    }
+    html += "<p class='muted'><strong>Arquivo .env:</strong> " +
+      (env.env_file_present ? "encontrado" : "ausente (copie com <code>cp .env.example .env</code>)") +
+      " · <strong>Motor de roteiro:</strong> " +
+      (env.dark_script_engine_found ? "dark-script-engine externo" : "motor embutido (fallback ativo)") + "</p>";
+    html += "<div class='env-grid'>" +
+      envRow("ElevenLabs", !!el.configured,
+        "Modelo: " + (el.model_id || "—") + " · Voz: " + (el.voice_configured ? "configurada" : "falta ELEVENLABS_VOICE_ID"), false) +
+      envRow("Google TTS", !!gtts.configured,
+        "Voz: " + (gtts.voice || "pt-BR-Neural2-B") + " (GOOGLE_API_KEY)", false) +
+      envRow("Google Imagen", !!img.configured,
+        "Modelo: " + (img.model || "imagen-3.0-generate-002") + " (GOOGLE_API_KEY)", false) +
+      envRow("Google Veo", !!veo.configured,
+        "Modelo: " + (veo.model || "veo-2.0-generate-001") + " (GOOGLE_API_KEY)", true) +
+      envRow("Piper TTS (local)", !!piper.configured,
+        "Gratuito, sem chave (defina PIPER_VOICE_MODEL)", true) +
+      envRow("ffmpeg / ffprobe", !!(t.ffmpeg && t.ffprobe),
+        "ffmpeg: " + (t.ffmpeg ? "ok" : "falta") + " · ffprobe: " + (t.ffprobe ? "ok" : "falta"), false) +
+      "</div>";
+    var missing = env.missing_for_full_production || [];
+    var recommended = env.recommended_env_vars || [];
+    if (missing.length || recommended.length) {
+      html += "<div class='env-missing'><strong>O que falta configurar:</strong> ";
+      if (missing.length) {
+        html += "<span>Pendências: " + missing.map(function (m) { return "<code>" + esc(m) + "</code>"; }).join(", ") + ".</span> ";
+      }
+      if (recommended.length) {
+        html += "<span>Recomendado no <code>.env</code>: " + recommended.map(function (v) { return "<code>" + esc(v) + "</code>"; }).join(", ") + ".</span>";
+      }
+      html += "</div>";
+    }
+    return html;
+  }
+  function loadEnvStatus() {
+    var el = $("dash-env");
+    if (!el) return;
+    api("/api/env-status").then(function (env) {
+      el.innerHTML = renderEnvStatus(env);
+    }).catch(function (err) {
+      el.innerHTML = "<p class='pill-bad'>Não consegui verificar o ambiente: " + esc(err.message) + "</p>";
+    });
+  }
+  if ($("dash-env-refresh")) {
+    $("dash-env-refresh").addEventListener("click", loadEnvStatus);
+  }
   function loadDashboard() {
+    loadEnvStatus();
     api("/api/dashboard").then(function (d) {
       var c = d.costs;
       $("dash-cards").innerHTML =
@@ -308,6 +389,138 @@
       .catch(function (err) { busy(btn, false); setStatus($("video-status"), "Não consegui executar: " + err.message, "bad"); });
   });
 
+  function renderMissingEnvWarning(title, err) {
+    var data = (err && err.data) || {};
+    var vars = (data.missing_env_vars && data.missing_env_vars.length)
+      ? data.missing_env_vars
+      : (data.missing_for_full_production || []);
+    var html = "<div class='panel env-warning'><h3>" + esc(title) + "</h3>" +
+      "<p class='pill-bad'>" + esc(err ? err.message : "Provedor indisponível.") + "</p>";
+    if (vars.length) {
+      html += "<p><strong>Variáveis faltantes no <code>.env</code>:</strong></p><ul class='check-list'>" +
+        vars.map(function (v) { return "<li><code>" + esc(v) + "</code></li>"; }).join("") +
+        "</ul>";
+    }
+    html += "<p class='muted'>" + esc(data.env_hint || "Copie .env.example para .env e preencha as chaves antes de executar com aprovação.") + "</p></div>";
+    return html;
+  }
+
+  $("video-narrate-btn").addEventListener("click", function () {
+    var btn = $("video-narrate-btn");
+    var approve = $("video-approve").checked;
+    var provider = $("video-provider") ? $("video-provider").value : "auto";
+    busy(btn, true);
+    setStatus($("video-status"), approve ? "Sintetizando narração cena a cena…" : "Planejando narração (dry-run)…");
+    post("/api/narrate", { pack: $("video-pack").value, provider: provider, scene: null, approve: approve })
+      .then(function (r) {
+        busy(btn, false);
+        if (!r.ok) {
+          setStatus($("video-status"), "Narração bloqueada: " + (r.error || "erro desconhecido"), "bad");
+          return;
+        }
+        if (r.dry_run) {
+          setStatus($("video-status"), r.note || "Plano de narração pronto (dry-run). Nenhum áudio foi produzido.", "ok");
+          $("video-result").innerHTML =
+            "<div class='cards'>" +
+            card("Provedor", r.provider || "auto", r.model_id || "sem chave (dry-run)") +
+            card("Custo estimado", "US$ " + Number(r.estimated_cost_usd || 0).toFixed(2),
+              r.budget_exceeded ? "Acima do orçamento (US$ " + Number(r.budget_usd || 0).toFixed(2) + ") — exige aprovação." : "Dentro do orçamento.") +
+            card("Cenas / chunks", String(r.scenes_count || 0) + " / " + String(r.total_chunks || 0),
+              String(r.total_chars || 0) + " caracteres") +
+            "</div><p class='muted'>Plano em: " + esc(r.out_dir || "") + "</p>";
+          return;
+        }
+        setStatus($("video-status"), r.note || "Narração concluída com aprovação.", "ok");
+        var filesHtml = (r.files || []).map(function (f) {
+          var url = f.audio_url || "";
+          var dur = f.measured_sec != null ? (Number(f.measured_sec).toFixed(2) + "s") : "duração não medida";
+          return "<li><div class='file-row'>" +
+            (url ? "<a href='" + esc(url) + "' download>" + esc(f.filename) + "</a>" : esc(f.filename)) +
+            " <span class='muted'>(" + dur + " · " + f.chunks + " chunk(s))</span></div>" +
+            (url ? "<div class='media-preview'><audio controls preload='metadata' src='" + esc(url) + "'></audio></div>" : "") +
+            "</li>";
+        }).join("");
+        $("video-result").innerHTML =
+          "<h3>Áudios da narração (" + esc(r.provider || "") + ")</h3>" +
+          "<p><strong>Custo estimado:</strong> US$ " + Number(r.estimated_cost_usd || 0).toFixed(2) + "</p>" +
+          "<ul class='file-list'>" + filesHtml + "</ul>" +
+          "<p class='muted'>Artefatos em: " + esc(r.out_dir || "") + "</p>";
+      })
+      .catch(function (err) {
+        busy(btn, false);
+        setStatus($("video-status"), "Não consegui narrar: " + err.message, "bad");
+        if (err.data && ((err.data.missing_env_vars && err.data.missing_env_vars.length) || (err.data.missing_for_full_production && err.data.missing_for_full_production.length) || err.message.indexOf(".env") >= 0)) {
+          $("video-result").innerHTML = renderMissingEnvWarning("Configuração necessária no .env para narrar", err);
+        }
+      });
+  });
+
+  $("video-produce-btn").addEventListener("click", function () {
+    var btn = $("video-produce-btn");
+    var approve = $("video-approve").checked;
+    var approveMotion = $("video-approve-motion") ? $("video-approve-motion").checked : false;
+    var previewOnly = $("video-preview-only") ? $("video-preview-only").checked : false;
+    var provider = $("video-provider") ? $("video-provider").value : "auto";
+    busy(btn, true);
+    setStatus($("video-status"), approve ? "Executando produção completa (narração → retime → visuais → MP4)…" : "Planejando produção completa (dry-run)…");
+    post("/api/produce", {
+      pack: $("video-pack").value,
+      style: $("video-style").value,
+      provider: provider,
+      approve: approve,
+      approve_motion_map: approveMotion,
+      preview_only: previewOnly,
+      max_video_clips: 0,
+      with_shorts: false
+    })
+      .then(function (r) {
+        busy(btn, false);
+        if (r.dry_run) {
+          setStatus($("video-status"), r.note || "Plano de produção pronto (dry-run). Nenhum áudio, imagem ou vídeo foi produzido.", "ok");
+          $("video-result").innerHTML =
+            "<div class='cards'>" +
+            card("Provedor", r.resolved_provider || "none", "Preferência: " + provider) +
+            card("Custo estimado", "US$ " + Number(r.estimated_cost_usd || 0).toFixed(2),
+              r.budget_exceeded ? "Acima do orçamento (US$ " + Number(r.budget_usd || 0).toFixed(2) + ")" : "Dentro do orçamento (US$ " + Number(r.budget_usd || 0).toFixed(2) + ")") +
+            card("Prontidão", (r.readiness && r.readiness.ready_for_full_production) ? "Pronto" : "Incompleto",
+              "Veja detalhes no Dashboard") +
+            "</div><p class='muted'>Plano gravado em: " + esc(r.out_dir || "") + "</p>";
+          return;
+        }
+        if (r.preview_only) {
+          setStatus($("video-status"), r.note || "Prévia V14 concluída (até 3 cenas).", "ok");
+          var previews = ((r.visuals && r.visuals.files) || []).map(function (f) {
+            return "<div class='scene-card'><span class='tag'>Cena " + f.scene_number + "</span>" +
+              (f.url ? "<img class='preview-img' src='" + esc(f.url) + "' alt='Cena " + f.scene_number + "'>" : "") +
+              "<p class='muted'>" + esc(f.filename || "") + "</p></div>";
+          }).join("");
+          $("video-result").innerHTML = "<h3>Prévia visual (V14)</h3><div class='grid-scenes'>" + previews + "</div>" +
+            "<p class='muted'>Artefatos em: " + esc(r.out_dir || "") + "</p>";
+          return;
+        }
+        setStatus($("video-status"), r.note || "Vídeo produzido com sucesso!", "ok");
+        var html = "";
+        if (r.video_url) {
+          html += "<div class='panel video-player'>" +
+            "<h3>Vídeo final (MP4)</h3>" +
+            "<video controls preload='metadata' src='" + esc(r.video_url) + "'></video>" +
+            "<div class='btn-row' style='margin-top:12px'>" +
+            "<a class='btn' data-slot='button' data-variant='default' href='" + esc(r.video_url) + "' download>Baixar video_final.mp4</a>" +
+            "</div></div>";
+        }
+        html += "<p class='muted'>Produção em: " + esc(r.out_dir || "") + "</p>";
+        $("video-result").innerHTML = html;
+      })
+      .catch(function (err) {
+        busy(btn, false);
+        var isBlocked = err.data && err.data.blocked;
+        setStatus($("video-status"), (isBlocked ? "Produção bloqueada: " : "Não consegui produzir: ") + err.message, isBlocked ? "warn" : "bad");
+        if (err.data && ((err.data.missing_env_vars && err.data.missing_env_vars.length) || (err.data.missing_for_full_production && err.data.missing_for_full_production.length) || err.message.indexOf(".env") >= 0)) {
+          $("video-result").innerHTML = renderMissingEnvWarning("Configuração necessária no .env para produzir vídeo", err);
+        }
+      });
+  });
+
   /* ---------- slides ---------- */
   function loadDecks() {
     api("/api/decks").then(function (d) {
@@ -426,11 +639,19 @@
               " <span data-slot='badge' data-variant='" + (isVideo ? "default" : "secondary") + "'>" + esc(item.kind) + "</span></h3>" +
               "<p class='muted'>Atualizado em " + esc(item.mtime.replace("T", " ")) + "</p>" +
               "<ul class='file-list'>" + item.files.map(function (f) {
-                return "<li><a href='/files/" + esc(f.path) + "' download>" + esc(f.path.split("/").pop()) +
-                  "</a> (" + (f.size / 1024).toFixed(1) + " KB)</li>";
+                var url = fileUrl(f.path);
+                var lower = f.path.toLowerCase();
+                var media = "";
+                if (lower.endsWith(".mp4")) {
+                  media = "<div class='media-preview'><video controls preload='metadata' src='" + esc(url) + "'></video></div>";
+                } else if (lower.endsWith(".mp3") || lower.endsWith(".wav")) {
+                  media = "<div class='media-preview'><audio controls preload='metadata' src='" + esc(url) + "'></audio></div>";
+                }
+                return "<li><div class='file-row'><a href='" + esc(url) + "' download>" + esc(f.path) +
+                  "</a> <span class='muted'>(" + (f.size / 1024).toFixed(1) + " KB)</span></div>" + media + "</li>";
               }).join("") + "</ul></div>";
           }).join("")
-        : "<p class='muted'>Nenhum projeto em out/ ainda. Gere um roteiro ou planeje um vídeo.</p>";
+        : "<p class='muted'>" + esc(d.note || "Nenhum projeto em out/ ainda. Gere um roteiro ou planeje um vídeo.") + "</p>";
     }).catch(function (err) {
       $("library-list").innerHTML = "<p class='pill-bad'>Não consegui carregar a Biblioteca: " + esc(err.message) + "</p>";
     });
@@ -438,8 +659,8 @@
   $("library-refresh-btn").addEventListener("click", loadLibrary);
 
   /* ---------- início ---------- */
-  api("/health").then(function (h) {
-    $("health-badge").textContent = "v" + h.version + " · local";
+  api("/health").catch(function () { return api("/api/health"); }).then(function (h) {
+    $("health-badge").textContent = "v" + h.version + " · " + (h.mode || "local");
   }).catch(function () {
     $("health-badge").textContent = "servidor fora do ar";
   });

@@ -1,0 +1,3 @@
+{
+  "install": "sed -i '/case \\$- in/,/esac/d' ~/.bashrc 2>/dev/null || true; if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v pdftoppm >/dev/null 2>&1; then sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg poppler-utils; fi; test -d .venv || python3 -m venv .venv; ./.venv/bin/pip install --upgrade pip && ./.venv/bin/pip install -r requirements.txt python-pptx Pillow && ./.venv/bin/pip install -e .; touch ~/.bashrc; LINE=\"export PATH=\\\"$(pwd)/.venv/bin:\\$PATH\\\"\"; grep -qxF \"$LINE\" ~/.bashrc || echo \"$LINE\" >> ~/.bashrc"
+}

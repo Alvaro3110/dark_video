@@ -20,8 +20,8 @@
 | Animação por código | Cena 4 (`animacao-cena-04.html`, HTML autocontido, offline — V16) |
 | B-roll | Todo clipe marcado como não verificado no manifesto — verificação no timestamp obrigatória antes da montagem (V15) |
 | Custo estimado da narração | **US$ 0,36** — 4.528 caracteres, Multilingual v2, US$ 0,08/1.000 (taxa verificada em 2026-12-04; conferir elevenlabs.io/pricing antes de rodar) |
-| ffmpeg | 6.1.1-3ubuntu5 disponível nesta VM (v0.4.0; v0.1.2 usava 8.1.2) |
-| Provedores | todos indisponíveis (sem chave) — comportamento esperado em dry-run |
+| ffmpeg | 6.1.1-3ubuntu5 disponível nesta VM (v0.4.0 / v0.5.0; v0.1.2 usava 8.1.2) |
+| Provedores | todos sem chave no `.env` desta VM — comportamento esperado em dry-run (ver `docs/ENV_SETUP.md`) |
 
 Pack em `out/primeiro-video/` (11 artefatos):
 
@@ -50,63 +50,55 @@ longas em silêncio.** Duas saídas (escolher uma):
   do roteiro completo e rodar o plano de novo. Custo estimado da
   narração completa: ≈ US$ 0,80 na taxa reportada.
 - **B:** aceitar um vídeo mais curto: produzir os áudios cena a cena com
-  `narrate --approve` e rodar `retime` para re-temporizar as cenas pela
-  duração real medida com `ffprobe` (≈ 5 min) e re-emitir pack, SRT,
-  `ffmetadata` e plano `ffmpeg`.
+  `narrate --approve` e rodar `retime` (ou rodar diretamente `produce --approve`)
+  para re-temporizar as cenas pela duração real medida com `ffprobe` (≈ 5 min)
+  e re-emitir pack, SRT, `ffmetadata` e plano `ffmpeg`.
 
 Em qualquer das duas, a regra é a mesma: **depois de produzir o áudio
 real com `narrate --approve`, rodar `retime` para medir cada arquivo
-com `ffprobe` e re-temporizar** (ver `specs/NARRATE.md`,
-`specs/RETIME.md` e `docs/PRODUCTION_GUIDE.md` §4).
+com `ffprobe` e re-temporizar** (automático em `produce`; ver
+`specs/NARRATE.md`, `specs/RETIME.md`, `specs/PRODUCE.md` e
+`docs/PRODUCTION_GUIDE.md` §4–§5).
 
 ## 3. Checklist — do pack ao MP4
 
-- [ ] **Roteiro completo (opção A):** emitir o prompt pack a partir do
-      roteiro completo no dark-script-engine e rodar `plan` de novo.
-- [ ] **ElevenLabs:** preencher `.env` (`ELEVENLABS_API_KEY`,
-      `ELEVENLABS_VOICE_ID`, modelo `eleven_multilingual_v2`);
-      `check-providers` precisa mostrar `elevenlabs: disponível` (ou usar
-      Piper local opcional via `PIPER_VOICE_MODEL` — `docs/PROVIDERS-LOCAIS.md` §2).
-- [ ] **Teste de voz (1 cena, v0.4.0):** rodar
-      `narrate --pack <pack>.json --out out/primeiro-video --scene 1` (dry-run)
-      e depois com `--approve`; ouvir a cena inteira, ajustar
-      `ELEVENLABS_STABILITY` e escrever números/datas por extenso.
-- [ ] **Narração completa (v0.4.0):** rodar
-      `narrate --pack <pack>.json --out out/primeiro-video --approve`
-      para produzir `narracao-cenaXX.mp3` (ou `--naming legacy` para
-      `narracao_XX.mp3` — ver `specs/NARRATE.md` e `docs/PRODUCTION_GUIDE.md` §4).
-- [ ] **Estilo visual (V14):** gerar 3–5 imagens de prévia, aprovar,
-      travar a frase de estilo; só então gerar o conjunto. Estilo
-      escolhido: `documentary-illustrated` (`--style`).
-- [ ] **B-roll (V15, novo):** verificar cada clipe no timestamp — o que
-      está na tela, se combina com a narração, fonte/licença — e
-      registrar a verificação antes da montagem.
-- [ ] **Animação por código (V16, novo):** capturar `animacao-cena-04.html`
-      em vídeo (gravação de tela ou `stages/hyperframes.py`) para usar na montagem.
-- [ ] **Visuais:** 1 imagem por cena → `cena_XX.png` (3840x2160
-      quando possível); foto real primeiro (Wikimedia Commons).
-- [ ] **Veo (opcional):** no máximo 1–2 clipes de 8 s (abertura/fecho);
-      conferir no Flow se Fast/Quality ainda existem (saída prevista
-      em 05/12/2026).
-- [ ] **Re-temporização automática (v0.4.0):** rodar
-      `retime --pack <pack>.json --audio-dir out/primeiro-video --out out/primeiro-video-retimado`
-      para medir cada áudio com `ffprobe`, re-temporizar cenas e capítulos
-      sem sobreposição (V07) e emitir SRT, `ffmetadata` e `ffmpeg-plano-retimado.sh`
-      (`specs/RETIME.md`).
-- [ ] **Montagem:** `bash out/primeiro-video-retimado/ffmpeg-plano-retimado.sh`
-      ou `muse-render --approve` (só após revisar tudo — V09).
-- [ ] **Pré-visualização final (novo, v0.1.2):** assistir à abertura
-      (0–30 s) e conferir se os cortes acompanham a narração antes de
-      considerar a exportação 1080p concluída.
-- [ ] **Loudness:** duas passadas do `loudnorm` para -14 LUFS / -1 dBTP
-      (ver `docs/PRODUCTION_GUIDE.md` §6).
-- [ ] **Revisão final:** assistir ao vídeo inteiro; conferir capítulos
-      no player e legendas contra a narração.
+- [ ] **Configurar e validar o `.env` (`docs/ENV_SETUP.md`):** copiar
+      `.env.example` para `.env`, preencher `ELEVENLABS_API_KEY`,
+      `ELEVENLABS_VOICE_ID` e `GOOGLE_API_KEY` (ou `PIPER_VOICE_MODEL`), e
+      rodar `doctor --strict` até retornar `PRONTO`.
+- [ ] **Roteiro completo (opção A):** emitir o prompt pack no
+      `dark-script-engine` (ou via aba **Roteiro** do painel web usando o
+      motor embutido de fallback `brief_builder.py`) e revisar o plano.
+- [ ] **Teste de voz (1 cena, v0.4.0+):** rodar
+      `narrate --pack <pack>.json --out out/primeiro-video/assets --scene 1`
+      (dry-run) e depois `--approve`; ouvir a cena inteira e ajustar
+      `ELEVENLABS_STABILITY` se necessário.
+- [ ] **Prévia de estilo visual (V14, v0.5.0):** rodar
+      `generate-visuals --pack <pack>.json --out out/primeiro-video/assets --style documentary-illustrated --preview-only --approve`
+      (ou `produce --preview-only --approve`) para travar paleta, traço e
+      personagem em até 3 cenas antes de produzir o vídeo inteiro.
+- [ ] **Produção completa em 1 comando (v0.5.0) OU por estágios:**
+      - *Via `produce`:* rodar
+        `produce --pack <pack>.json --out out/primeiro-video --style documentary-illustrated --approve --approve-motion-map`
+        (opcional: `--music <trilha.mp3>`, `--character-ref <img.png>`,
+        `--max-video-clips 0..2`, `--with-shorts`). O comando executa
+        `narrate` retomável → `retime` por `ffprobe` → `generate-visuals`
+        retomável (Imagen 3 / Veo 2) → `render-manifest` → `muse-render`
+        com ducking automático e `-14 LUFS`.
+      - *Via estágios separados:* `narrate --approve` → `retime` →
+        `generate-visuals --approve` (ou mídia do agente Muse) →
+        `motion-map --approve` → `render-manifest` → `muse-render --approve`.
+- [ ] **B-roll (V15) e Animação por código (V16):** verificar cada clipe
+      no timestamp e capturar `animacao-cena-04.html` (`stages/hyperframes.py`).
+- [ ] **Pré-visualização final e Loudness (-14 LUFS):** o `muse-render`
+      já aplica ducking automático (`sidechaincompress`) quando há música e
+      `loudnorm` em duas passadas; assistir à abertura (0–30 s) e ao vídeo
+      inteiro antes de publicar (V09).
 - [ ] **Upload manual:** Studio → título, descrição, capítulos,
       bibliografia, thumbnail 1280x720, marcar "Conteúdo alterado ou
       sintético", disclaimer educacional na descrição.
 
-## 4. O que já chegou em v0.4.0 e o que ainda falta para o vídeo 2
+## 4. O que já chegou em v0.4.0 / v0.5.0 e o que ainda falta
 
 **Resolvido na v0.4.0:**
 - Comando `narrate` no CLI (`specs/NARRATE.md`) — plano dry-run por cena e
@@ -116,10 +108,24 @@ com `ffprobe` e re-temporizar** (ver `specs/NARRATE.md`,
   `narracao-retimada.srt`, `capitulos-retimados.ffmetadata` (V07) e
   `ffmpeg-plano-retimado.sh`.
 
+**Resolvido na v0.5.0:**
+- **Diagnóstico e setup (`doctor` + `docs/ENV_SETUP.md`):** checagem completa
+  do `.env`, chaves, provedores e ferramentas sem expor segredos (V02).
+- **Provedores Google reais (`specs/PROVIDERS_REAL.md`):** Google Imagen 3
+  (`providers/image.py`), Google Veo 2 (`providers/video.py`, V13/V19) e
+  Google Cloud TTS (`providers/google_tts.py`, fallback automático em `narrate`).
+- **Visuais cena a cena (`generate-visuals`, `specs/VISUALS_GEN.md`):**
+  prévia V14 (`--preview-only`), trava de personagem V19 (`--character-ref`)
+  e retomada idempotente.
+- **Produção ponta a ponta (`produce`, `specs/PRODUCE.md`):** comando único
+  (e aba **Vídeo** no painel web) que liga narração, `retime`, visuais,
+  ducking automático de música (`sidechaincompress` em `muse_render.py`),
+  `-14 LUFS`, `publish-pack.json` e Shorts opcionais.
+- **Fallback embutido de brief (`stages/brief_builder.py`, `specs/BRIEF_FALLBACK.md`):**
+  permite gerar e aprovar roteiro + `prompt-pack.json` v2.0 no painel web
+  mesmo sem o repositório `dark-script-engine` montado.
+
 **Ainda pendente / melhorias futuras:**
-- Integração real de imagem (Imagen) e de vídeo (Veo/Flow) direto no CLI
-  Python — esses provedores seguem stubs honestos (a mídia de IA entra
-  pelo provedor Muse via `render-manifest.json` + `muse-render`, v0.2.0).
-- Geração do roteiro completo direto no prompt pack (o pack de exemplo é condensado).
-- Validação da skill de transcrições dentro do motor de roteiro
-  (hoje a skill vive neste gerador e é aplicada no Antigravity, antes do roteiro).
+- Geração do roteiro longo completo (~1.650 palavras) no pack de exemplo
+  (o `examples/prompt-pack-exemplo.json` continua condensado por compatibilidade).
+- Validação da skill de transcrições dentro do motor de roteiro externo.

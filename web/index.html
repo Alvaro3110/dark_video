@@ -49,6 +49,13 @@
           <ol id="dash-steps"></ol>
         </div>
       </div>
+      <div class="panel env-panel" id="dash-env-panel">
+        <div class="env-head">
+          <h2>Prontidão do ambiente (.env)</h2>
+          <button class="btn" id="dash-env-refresh" data-slot="button" data-variant="outline" data-size="sm">Verificar ambiente</button>
+        </div>
+        <div id="dash-env"><p class="muted">Verificando provedores e ferramentas…</p></div>
+      </div>
       <h2>Atalhos</h2>
       <div class="btn-row">
         <button class="btn" data-slot="button" data-variant="default" data-goto="roteiro">Novo roteiro</button>
@@ -122,27 +129,47 @@
     <section class="page" id="page-video">
       <p class="kicker">Gerador · Dry-run por padrão</p>
       <h1>Vídeo</h1>
-      <p class="page-lede">Do prompt pack ao plano: storyboard por cena, capítulos, legendas e pacote de publicação.</p>
+      <p class="page-lede">Do prompt pack ao plano, narração cena a cena e vídeo MP4 completo.</p>
       <label>Prompt pack
         <span class="help">Roteiro aprovado pelo motor (overall_passed=true). Packs reprovados são recusados (V01).</span>
         <select data-slot="input" id="video-pack"></select>
       </label>
-      <label>Estilo
-        <select data-slot="input" id="video-style">
-          <option value="documentary-illustrated">Documentário ilustrado</option>
-          <option value="news-explainer">Explicador jornalístico</option>
-          <option value="motion-graphics-heavy">Motion graphics</option>
-          <option value="minimal-text">Texto mínimo</option>
-        </select>
-      </label>
+      <div class="split">
+        <label>Estilo
+          <select data-slot="input" id="video-style">
+            <option value="documentary-illustrated">Documentário ilustrado</option>
+            <option value="news-explainer">Explicador jornalístico</option>
+            <option value="motion-graphics-heavy">Motion graphics</option>
+            <option value="minimal-text">Texto mínimo</option>
+          </select>
+        </label>
+        <label>Provedor de narração
+          <select data-slot="input" id="video-provider">
+            <option value="auto">Automático (ElevenLabs → Google → Piper)</option>
+            <option value="elevenlabs">ElevenLabs</option>
+            <option value="google-tts">Google TTS</option>
+            <option value="piper">Piper (local, sem chave)</option>
+          </select>
+        </label>
+      </div>
       <label class="check">
         <input type="checkbox" id="video-approve">
         <span>Li o plano e aprovo a execução real (V09). Sem isso, só o planejamento em dry-run.</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="video-approve-motion">
+        <span>Aprovar motion map (V09) — obrigatório para montar o MP4 final sem modo prévia.</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="video-preview-only">
+        <span>Só prévia 3 cenas (V14) — valida o estilo visual com até 3 cenas antes da produção completa.</span>
       </label>
       <div class="btn-row">
         <button class="btn" id="video-plan-btn" data-slot="button" data-variant="default">Planejar (dry-run)</button>
         <button class="btn" id="video-audit-btn" data-slot="button" data-variant="outline">Auditar pack</button>
         <button class="btn" id="video-generate-btn" data-slot="button" data-variant="default">Gerar (execução real)</button>
+        <button class="btn" id="video-narrate-btn" data-slot="button" data-variant="outline">Narrar (áudio)</button>
+        <button class="btn" id="video-produce-btn" data-slot="button" data-variant="default">Produzir vídeo (MP4)</button>
       </div>
       <div class="status" id="video-status">Escolha um pack e clique em "Planejar (dry-run)". Nada é gasto no planejamento.</div>
       <div id="video-result"></div>

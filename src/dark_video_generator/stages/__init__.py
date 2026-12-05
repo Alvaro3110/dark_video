@@ -20,8 +20,17 @@ from dark_video_generator.stages.assembly import (
     check_ffmpeg,
 )
 from dark_video_generator.stages.broll import build_broll_checks, validate_broll_checks
+from dark_video_generator.stages.brief_builder import (
+    SENSITIVE_NICHES,
+    VALID_NICHES,
+    VALID_STRUCTURES,
+    VALID_VIDEO_TYPES,
+    build_brief_pack,
+    evaluate_brief_compliance,
+)
 from dark_video_generator.stages.code_visuals import build_code_animation, is_self_contained
 from dark_video_generator.stages.design import design_to_markdown, load_design, parse_design, validate_design
+from dark_video_generator.stages.doctor import check_environment, format_doctor_report
 from dark_video_generator.stages.ingest import PackValidationError, load_pack, validate_pack
 from dark_video_generator.stages.motion_graphics import detect_graphic_triggers, validate_graphic_triggers
 from dark_video_generator.stages.motion_map import (
@@ -58,6 +67,7 @@ from dark_video_generator.stages.narration import (
     generate_srt,
     narration_plan_markdown,
 )
+from dark_video_generator.stages.produce import run_production
 from dark_video_generator.stages.publish import build_publish_pack
 from dark_video_generator.stages.retime import (
     AUDIO_EXTENSIONS,
@@ -87,6 +97,14 @@ from dark_video_generator.stages.story_selection import load_candidates_table, s
 from dark_video_generator.stages.storyboard import build_storyboard, storyboard_to_markdown
 from dark_video_generator.stages.transcript_skill import distil_skill, validate_script_against_skill
 from dark_video_generator.stages.visuals import plan_visuals, visuals_plan_markdown
+from dark_video_generator.stages.visuals_gen import (
+    SceneVisualTask,
+    VisualsExecutionPlan,
+    build_visuals_plan,
+    generate_visuals,
+    visuals_plan_to_dict,
+    visuals_plan_to_markdown,
+)
 from dark_video_generator.stages.hyperframes import (
     find_chromium,
     find_node,
@@ -268,4 +286,19 @@ __all__ = [
     "apply_rhythm",
     "rhythm_map_to_dict",
     "rhythm_plan_to_markdown",
+    "check_environment",
+    "format_doctor_report",
+    "SENSITIVE_NICHES",
+    "VALID_NICHES",
+    "VALID_STRUCTURES",
+    "VALID_VIDEO_TYPES",
+    "evaluate_brief_compliance",
+    "build_brief_pack",
+    "SceneVisualTask",
+    "VisualsExecutionPlan",
+    "build_visuals_plan",
+    "visuals_plan_to_dict",
+    "visuals_plan_to_markdown",
+    "generate_visuals",
+    "run_production",
 ]

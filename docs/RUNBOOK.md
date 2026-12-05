@@ -19,6 +19,8 @@ python -m pytest -q
 ## 3. Comandos do dia a dia
 
 ```bash
+python -m dark_video_generator.cli doctor
+python -m dark_video_generator.cli doctor --strict
 python -m dark_video_generator.cli plan --pack examples/prompt-pack-exemplo.json --out out/
 python -m dark_video_generator.cli audit --pack examples/prompt-pack-exemplo.json
 python -m dark_video_generator.cli cost-estimate --pack examples/prompt-pack-exemplo.json
@@ -26,6 +28,10 @@ python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.j
 python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out out/narracao --scene 1 --approve
 python -m dark_video_generator.cli narrate --pack examples/prompt-pack-exemplo.json --out out/narracao --approve
 python -m dark_video_generator.cli retime --pack examples/prompt-pack-exemplo.json --audio-dir out/narracao --out out/retimado
+python -m dark_video_generator.cli generate-visuals --pack examples/prompt-pack-exemplo.json --out out/visuais --preview-only
+python -m dark_video_generator.cli generate-visuals --pack examples/prompt-pack-exemplo.json --out out/visuais --preview-only --approve
+python -m dark_video_generator.cli produce --pack examples/prompt-pack-exemplo.json --out out/producao
+python -m dark_video_generator.cli produce --pack examples/prompt-pack-exemplo.json --out out/producao --approve --approve-motion-map
 python -m dark_video_generator.cli slides --deck examples/slides-exemplo/por-que-o-ceu-e-azul.pptx --out out/slides-exemplo
 python -m dark_video_generator.cli cost-report --currency BRL
 python -m dark_video_generator.cli check-providers
@@ -34,7 +40,7 @@ python -m dark_video_generator.cli check-ffmpeg
 python -m dark_video_generator.cli generate --pack examples/prompt-pack-exemplo.json --out out/ --approve
 ```
 
-Painel web (v0.1.3):
+Painel web (v0.5.0 — inclui Prontidão `.env`, Narrar, Produzir MP4 e fallback de roteiro):
 
 ```bash
 python -m dark_video_generator.serve   # abre http://127.0.0.1:8000
@@ -42,7 +48,121 @@ python -m dark_video_generator.serve   # abre http://127.0.0.1:8000
 
 ## 4. Smoke check (2026-12-04, VM — ffmpeg 6.1.1, dry-run, sem chave)
 
-### v0.4.0 — narrate, retime e slides (2026-12-04)
+### v0.5.0 — prontidão .env, provedores reais e produce (2026-12-04)
+
+Ambiente desta VM: `.venv` Python 3.12, `ffmpeg` 6.1.1-3ubuntu5, `poppler-utils`
+(`pdftoppm` 24.02.0), `node` presente; `faster-whisper`, `Chromium` e
+`playwright-core` opcionais ausentes; `dark-script-engine` ausente (motor
+embutido `brief_builder.py` ativo como fallback); `.env` ausente (dry-run honesto).
+Diretórios temporários `/tmp/v05-doc-*` foram removidos ao final dos smokes.
+
+```text
+$ .venv/bin/python -m dark_video_generator.cli --version
+dark-video-generator 0.5.0
+exit=0
+
+$ .venv/bin/python -m dark_video_generator.cli doctor
+Diagnóstico de ambiente — Gerador de Vídeo Dark
+Arquivo .env: ausente (copie com: cp .env.example .env)
+
+Provedores:
+  - [FALTA] ElevenLabs (modelo: eleven_multilingual_v2, voz configurada: não)
+  - [FALTA] Google TTS (voz: pt-BR-Neural2-B)
+  - [FALTA] Google Imagen (modelo: imagen-3.0-generate-002)
+  - [FALTA] Google Veo (modelo: veo-2.0-generate-001)
+  - [OPCIONAL] Piper TTS local (sem chave; defina PIPER_VOICE_MODEL)
+
+Ferramentas externas:
+  - [OK] ffmpeg
+  - [OK] ffprobe
+  - [OK] pdftoppm
+  - [OK] node
+  - [OPCIONAL] playwright_core
+  - [OPCIONAL] chromium
+  - [OPCIONAL] faster_whisper
+
+Pacotes Python:
+  - [OK] pyyaml
+  - [OK] python_pptx
+  - [OK] pillow
+
+Motor de roteiro (brief):
+  - dark-script-engine externo: não encontrado
+  - motor embutido (fallback): disponível
+
+Veredito de prontidão:
+  - Narração: PENDENTE
+  - Visuais: PENDENTE
+  - Renderização (ffmpeg + ffprobe): PRONTO
+  - Produção completa: INCOMPLETO
+Pendências para produção completa: ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, GOOGLE_API_KEY
+Variáveis recomendadas no .env: ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, GOOGLE_API_KEY
+
+Como configurar o .env (nunca versione nem exponha chaves no código):
+  1. cp .env.example .env
+  2. Preencha no arquivo .env as variáveis: ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID e GOOGLE_API_KEY.
+  3. Rode novamente o diagnóstico para confirmar a prontidão.
+exit=0
+
+$ .venv/bin/python -m dark_video_generator.cli doctor --strict
+(...)
+Veredito de prontidão:
+  - Narração: PENDENTE
+  - Visuais: PENDENTE
+  - Renderização (ffmpeg + ffprobe): PRONTO
+  - Produção completa: INCOMPLETO
+Pendências para produção completa: ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, GOOGLE_API_KEY
+exit=1
+
+$ .venv/bin/python -m dark_video_generator.cli generate-visuals --pack examples/prompt-pack-exemplo.json --out /tmp/v05-doc-visuals
+Plano de visuais pronto (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Estilo: documentary-illustrated · Proporção: 16:9
+  Ativos planejados: 7 (7 imagem(ns), 0 vídeo(s))
+  Plano JSON: /tmp/v05-doc-visuals/visuals-gen-plan.json
+  Plano Markdown: /tmp/v05-doc-visuals/visuals-gen-plan.md
+Nenhuma imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ .venv/bin/python -m dark_video_generator.cli generate-visuals --pack examples/prompt-pack-exemplo.json --out /tmp/v05-doc-visuals-preview --preview-only
+Plano de visuais pronto (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Estilo: documentary-illustrated · Proporção: 16:9
+  Modo prévia (V14): até 3 cenas (3 tarefa(s))
+  Ativos planejados: 3 (3 imagem(ns), 0 vídeo(s))
+  Plano JSON: /tmp/v05-doc-visuals-preview/visuals-gen-plan.json
+  Plano Markdown: /tmp/v05-doc-visuals-preview/visuals-gen-plan.md
+Nenhuma imagem ou vídeo foi produzido (dry-run).
+exit=0
+
+$ .venv/bin/python -m dark_video_generator.cli produce --pack examples/prompt-pack-exemplo.json --out /tmp/v05-doc-produce
+Plano de produção completa (dry-run): Como Armínio Fraga e George Soros apostaram contra o baht da Tailândia em 1997
+  Estilo: documentary-illustrated · Provedor pedido: auto
+  Custo estimado de narração: US$ 0.36 (orçamento V17: US$ 5.00)
+  Prontidão (.env): narração=PENDENTE, visuais=PENDENTE, render=OK, produção completa=INCOMPLETO
+  Pendências no .env / ambiente: ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID, GOOGLE_API_KEY
+  Plano JSON: /tmp/v05-doc-produce/produce-plan.json
+  Plano Markdown: /tmp/v05-doc-produce/produce-plan.md
+Nenhum áudio, imagem ou vídeo foi produzido (dry-run).
+exit=0
+```
+
+Suíte pytest completa nesta VM (v0.5.0, 2026-12-04 — **0 falhas**):
+
+```text
+$ .venv/bin/python -m pytest -q
+........................................................................ [ 23%]
+.....................ss................................................. [ 46%]
+........................................................................ [ 70%]
+........................................................................ [ 93%]
+...................                                                      [100%]
+305 passed, 2 skipped in 275.87s (0:04:35)
+exit=0
+```
+
+Nota da suíte completa (307 testes coletados):
+- `305 passed`: todos os testes do motor, CLI (`v0.2`–`v0.5`), `doctor`, provedores reais Google (`google-tts`, `image`, `video`), `brief_builder`, `narrate`, `retime`, `visuals_gen`, `muse_render` (incluindo ducking de música e V20), `produce`, `slides`, `shorts`, painel web (`serve.py` / `api/_lib.py`) e configuração/segurança (V02) passaram.
+- `2 skipped`: `tests/test_hyperframes.py::test_captura_real_de_html_tiny` e `test_template_threejs_renderiza` (`Chromium/playwright-core ausentes` nesta VM; `node` presente).
+
+### v0.4.0 — narrate, retime e slides (2026-12-04, histórico)
 
 Ambiente desta VM: `.venv` Python 3.12, `ffmpeg` 6.1.1-3ubuntu5, `poppler-utils`
 (`pdftoppm` 24.02.0); `faster-whisper` opcional não instalado; `Chromium`/`playwright-core`

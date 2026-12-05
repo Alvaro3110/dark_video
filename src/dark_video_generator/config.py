@@ -136,6 +136,31 @@ class ElevenLabsConfig:
         )
 
 
+@dataclass
+class GoogleConfig:
+    """Configuração para provedores Google (TTS, Imagen e Veo) — sem chave real embutida."""
+
+    api_key: str | None = None
+    tts_voice: str = "pt-BR-Neural2-B"
+    imagen_model: str = "imagen-3.0-generate-002"
+    veo_model: str = "veo-2.0-generate-001"
+
+    @property
+    def configured(self) -> bool:
+        """True somente com chave Google real (não placeholder)."""
+        return not is_placeholder(self.api_key)
+
+    @classmethod
+    def from_env(cls, env: dict[str, str]) -> "GoogleConfig":
+        data = env or {}
+        return cls(
+            api_key=data.get("GOOGLE_API_KEY"),
+            tts_voice=(data.get("GOOGLE_TTS_VOICE") or "").strip() or cls.tts_voice,
+            imagen_model=(data.get("GOOGLE_IMAGEN_MODEL") or "").strip() or cls.imagen_model,
+            veo_model=(data.get("GOOGLE_VEO_MODEL") or "").strip() or cls.veo_model,
+        )
+
+
 def load_costs_config(path: str) -> dict:
     """Lê ``config/costs.yaml`` (orçamento, câmbio, ledger)."""
     if yaml is None:

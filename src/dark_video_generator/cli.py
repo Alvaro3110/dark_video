@@ -3,25 +3,28 @@
 Comandos (mensagens em pt-BR; códigos de saída: 0 sucesso, 1 falha de
 validação/conformidade ou bloqueio por falta de aprovação, 2 erro de uso):
 
-  plan           --pack <prompt-pack.json> --out out/ [--style <preset>]  (dry-run, sem chave)
-  generate       --pack <pack> --out out/ --approve [--style <preset>]
-  narrate        --pack <pack> --out out/ [--provider auto|elevenlabs|piper] [--scene N] [--naming muse|legacy] [--approve]
-  retime         --pack <pack> --audio-dir <dir> --out out/ [--pad-sec 0.0] [--style <preset>]
-  render-manifest --pack <pack> --out out/ [--style <preset>] [--design <design.md>]
-  muse-render    --manifest <render-manifest.json> --assets-dir <dir> [--out out/] [--approve]
-  motion-map     --pack <pack> [--out out/] | --approve --map <motion-map.json>
-  sfx-plan       --pack <pack> [--motion-map <map>] [--sfx-dir <dir>] [--out out/]
-  aprendizado    --notebook <aprendizado.md> [--list | --add | --promote C1 --rule "..."]
-  word-srt       --audio <audio> --text-file <txt> --out <srt> [--model tiny]
-  transcribe     --audio <audio.mp3|video.mp4> --out <dir> [--model tiny] [--language pt] [--text-file <txt>]
-  shorts         --video <longo.mp4> --pack <pack> --srt <narracao.srt> --out <dir> [--max-sec 60] [--approve]
-  slides         --deck <deck.pptx|pasta|deck.pdf> --out out/ [--aspect 16:9|9:16]
-  cost-report    [--format md|json] [--currency USD|BRL] [--out out/cost-report.md]
-  story-select   --table <tabela.json>   (compara views/dia de uploads recentes; tabela humana)
-  audit          --pack <pack>
+  plan             --pack <prompt-pack.json> --out out/ [--style <preset>]  (dry-run, sem chave)
+  generate         --pack <pack> --out out/ --approve [--style <preset>]
+  generate-visuals --pack <pack> --out out/ [--style <preset>] [--preview-only] [--max-video-clips 0..2] [--character-ref <img.png>] [--force] [--approve]
+  produce          --pack <pack> --out out/ [--provider auto|elevenlabs|google-tts|piper] [--approve-motion-map] [--with-shorts] [--approve]
+  narrate          --pack <pack> --out out/ [--provider auto|elevenlabs|google-tts|piper] [--scene N] [--naming muse|legacy] [--approve]
+  retime           --pack <pack> --audio-dir <dir> --out out/ [--pad-sec 0.0] [--style <preset>]
+  render-manifest  --pack <pack> --out out/ [--style <preset>] [--design <design.md>]
+  muse-render      --manifest <render-manifest.json> --assets-dir <dir> [--out out/] [--approve]
+  motion-map       --pack <pack> [--out out/] | --approve --map <motion-map.json>
+  sfx-plan         --pack <pack> [--motion-map <map>] [--sfx-dir <dir>] [--out out/]
+  aprendizado      --notebook <aprendizado.md> [--list | --add | --promote C1 --rule "..."]
+  word-srt         --audio <audio> --text-file <txt> --out <srt> [--model tiny]
+  transcribe       --audio <audio.mp3|video.mp4> --out <dir> [--model tiny] [--language pt] [--text-file <txt>]
+  shorts           --video <longo.mp4> --pack <pack> --srt <narracao.srt> --out <dir> [--max-sec 60] [--approve]
+  slides           --deck <deck.pptx|pasta|deck.pdf> --out out/ [--aspect 16:9|9:16]
+  cost-report      [--format md|json] [--currency USD|BRL] [--out out/cost-report.md]
+  story-select     --table <tabela.json>   (compara views/dia de uploads recentes; tabela humana)
+  audit            --pack <pack>
+  doctor           [--json] [--strict]
   check-providers
   check-ffmpeg
-  cost-estimate  --pack <pack>
+  cost-estimate    --pack <pack>
 
 Em dry-run, nada é produzido de fato: só planos, manifestos e estimativas.
 A palavra "gerado" nunca é usada para saídas de dry-run.
@@ -39,6 +42,8 @@ from dark_video_generator import __version__
 from dark_video_generator.config import (
     CostsConfig,
     ElevenLabsConfig,
+    GoogleConfig,
+    is_placeholder,
     load_costs_config,
     load_env_file,
     load_providers_config,
@@ -62,16 +67,20 @@ from dark_video_generator.pipeline import Pipeline, load_configs
 from dark_video_generator.providers.registry import default_registry
 from dark_video_generator.stages import (
     add_correction,
+    align_measured_to_script,
     build_motion_map,
     build_narration_plan,
     build_render_manifest,
     build_sfx_plan,
     build_slide_plan,
     build_storyboard,
+    build_visuals_plan,
+    build_word_srt,
+    check_environment,
     check_ffmpeg,
     estimate_word_timings,
-    align_measured_to_script,
-    build_word_srt,
+    format_doctor_report,
+    generate_visuals,
     load_candidates_table,
     load_design,
     load_manifest,
@@ -89,6 +98,7 @@ from dark_video_generator.stages import (
     render_shorts,
     resolve_narration_provider,
     run_muse_render,
+    run_production,
     save_notebook,
     select_story,
     sfx_plan_to_json,
@@ -114,10 +124,28 @@ from dark_video_generator.stages.muse_render import pack_snapshot
 from dark_video_generator.stages.word_srt import ffprobe_duration
 
 logger = get_logger(__name__)
+_ORIG_DEFAULT_REGISTRY = default_registry
 
 
 def _project_root() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+
+
+def _build_env_and_registry(root: str):
+    try:
+        providers = load_providers_config(os.path.join(root, "config", "providers.yaml"))
+    except FileNotFoundError:
+        providers = {}
+    env = dict(os.environ)
+    env.update(load_env_file(os.path.join(root, ".env")))
+    config = ElevenLabsConfig.from_env_and_yaml(env, providers)
+    google_cfg = GoogleConfig.from_env(env)
+    piper_model = (env.get("PIPER_VOICE_MODEL") or "").strip() or None
+    registry = default_registry(
+        config, google_api_key=google_cfg.api_key,
+        piper_voice_model=piper_model,
+    )
+    return env, config, google_cfg, registry
 
 
 def _load_pack_or_exit(path: str):
@@ -263,24 +291,24 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def cmd_check_providers(_args: argparse.Namespace) -> int:
     root = _project_root()
-    try:
-        providers = load_providers_config(os.path.join(root, "config", "providers.yaml"))
-    except FileNotFoundError:
-        providers = {}
-    env = dict(os.environ)
-    env.update(load_env_file(os.path.join(root, ".env")))
-    config = ElevenLabsConfig.from_env_and_yaml(env, providers)
-    registry = default_registry(
-        config, google_api_key=env.get("GOOGLE_API_KEY"),
-        piper_voice_model=env.get("PIPER_VOICE_MODEL"),
-    )
+    _env, config, google_cfg, registry = _build_env_and_registry(root)
     print("Provedores:")
     for name in ("elevenlabs", "google-tts", "piper-tts", "image", "video"):
         provider = registry.get(name)
         status = "disponível" if provider and provider.is_available() else "indisponível (sem chave)"
         print(f"  - {name}: {status}")
-    print(f"ElevenLabs — modelo: {config.model_id} · voz configurada: {'sim' if config.voice_id else 'não'}")
-    print(f"ElevenLabs — taxas verificadas em: {config.verified_at or 'não registrada'} (conferir elevenlabs.io/pricing)")
+    print(
+        f"ElevenLabs — modelo: {config.model_id} · "
+        f"voz configurada: {'sim' if not is_placeholder(config.voice_id) else 'não'}"
+    )
+    print(
+        f"ElevenLabs — taxas verificadas em: {config.verified_at or 'não registrada'} "
+        "(conferir elevenlabs.io/pricing)"
+    )
+    print(
+        f"Google (TTS / Imagen / Veo) — GOOGLE_API_KEY configurada: "
+        f"{'sim' if google_cfg.configured else 'não'} · voz TTS: {google_cfg.tts_voice}"
+    )
     if not config.configured:
         print("Sem chave ElevenLabs configurada: o pipeline segue em dry-run (plano apenas).")
     try:
@@ -290,7 +318,10 @@ def cmd_check_providers(_args: argparse.Namespace) -> int:
     except ImportError:
         print("  - faster-whisper (transcrição por palavra): NÃO instalado — "
               "SRT por palavra será estimado (ver docs/PROVIDERS-LOCAIS.md §3)")
-    if not registry.get("piper-tts").is_available():
+    piper_prov = registry.get("piper-tts")
+    if piper_prov and piper_prov.is_available():
+        print("  - piper-tts (TTS local): disponível")
+    else:
         print("Piper (TTS local): sem modelo configurado — defina PIPER_VOICE_MODEL "
               "com o caminho do .onnx (ver docs/PROVIDERS-LOCAIS.md §2).")
     return 0
@@ -820,14 +851,8 @@ def cmd_narrate(args: argparse.Namespace) -> int:
         _print_validation_errors(errors)
         return 1
     root = _project_root()
-    config, _ = load_configs(root)
-    env = dict(os.environ)
-    env.update(load_env_file(os.path.join(root, ".env")))
+    _env, config, _google_cfg, registry = _build_env_and_registry(root)
     costs = _load_costs_or_exit()
-    registry = default_registry(
-        config, google_api_key=env.get("GOOGLE_API_KEY"),
-        piper_voice_model=env.get("PIPER_VOICE_MODEL"),
-    )
     try:
         provider_name, provider = resolve_narration_provider(args.provider, registry)
         plan = build_narration_plan(
@@ -963,14 +988,192 @@ def cmd_retime(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="dark-video-generator",
-        description="Gerador de Vídeo Dark — Documentário Longo (dry-run por padrão).",
-    )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Diagnostica ambiente, provedores e ferramentas externas (sem expor chaves)."""
+    report = check_environment(_project_root())
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(format_doctor_report(report))
+    if args.strict and not report.get("ready_for_full_production"):
+        return 1
+    return 0
 
+
+def cmd_generate_visuals(args: argparse.Namespace) -> int:
+    """Planeja e, com --approve, produz visuais cena a cena (Imagen + Veo)."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    style = _style_or_exit(args)
+    design = _load_design_or_exit(args.design)
+    root = _project_root()
+    styles = load_styles_config(os.path.join(root, "config", "styles.yaml"))
+    style_prefix = str((styles.get(style) or {}).get("image_prompt_prefix", ""))
+    if design and design.image_prompt_prefix:
+        style_prefix = design.image_prompt_prefix
+    storyboard = build_storyboard(pack, style_prefix=style_prefix)
+    try:
+        plan = build_visuals_plan(
+            pack,
+            storyboard,
+            style=style,
+            preview_only=args.preview_only,
+            max_video_clips=args.max_video_clips,
+            character_ref=args.character_ref,
+        )
+    except ValueError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    costs = _load_costs_or_exit()
+    _env, _config, _google_cfg, registry = _build_env_and_registry(root)
+    ledger_file = os.path.join(root, costs.ledger_rel_path)
+    if not args.approve:
+        result = generate_visuals(
+            plan,
+            args.out,
+            image_provider=registry.get("image"),
+            video_provider=registry.get("video"),
+            approve=False,
+            ledger_path=ledger_file,
+        )
+        img_count = sum(1 for task in plan.tasks if task.kind == "image")
+        vid_count = sum(1 for task in plan.tasks if task.kind == "video")
+        print(f"Plano de visuais pronto (dry-run): {plan.title}")
+        print(f"  Estilo: {plan.style} · Proporção: {plan.aspect_ratio}")
+        if plan.preview_only:
+            print(f"  Modo prévia (V14): até 3 cenas ({len(plan.tasks)} tarefa(s))")
+        if plan.character_ref:
+            print(f"  Referência de personagem (V19): {plan.character_ref}")
+        print(f"  Ativos planejados: {len(plan.tasks)} ({img_count} imagem(ns), {vid_count} vídeo(s))")
+        print(f"  Plano JSON: {result['plan_json']}")
+        print(f"  Plano Markdown: {result['plan_md']}")
+        print("Nenhuma imagem ou vídeo foi produzido (dry-run).")
+        return 0
+    try:
+        result = generate_visuals(
+            plan,
+            args.out,
+            image_provider=registry.get("image"),
+            video_provider=registry.get("video"),
+            approve=True,
+            force=args.force,
+            ledger_path=ledger_file,
+        )
+    except (RuntimeError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    print(f"Visuais processados com aprovação (--approve): {plan.title}")
+    print(
+        f"  Produzidos agora: {result['produced_count']} · "
+        f"Reaproveitados: {result['reused_count']}"
+    )
+    for item in result["files"]:
+        tag = "reaproveitado" if item["reused"] else "produzido"
+        print(f"    - {item['path']} ({item['kind']}, {tag})")
+    print(f"  Relatório: {result['report_json']}")
+    return 0
+
+
+def _print_produce_dry_run(pack, style: str, res: dict, args: argparse.Namespace) -> None:
+    readiness = res.get("readiness") or {}
+    missing = readiness.get("missing_for_full_production") or []
+    print(f"Plano de produção completa (dry-run): {pack.title}")
+    print(f"  Estilo: {style} · Provedor pedido: {args.provider}")
+    print(
+        f"  Custo estimado de narração: US$ {res['estimated_cost_usd']:.2f} "
+        f"(orçamento V17: US$ {res['budget_usd']:.2f})"
+    )
+    if res.get("budget_exceeded"):
+        print(
+            f"  V17: estimativa acima do orçamento (US$ {res['budget_usd']:.2f}) — "
+            "a execução real exigirá --approve."
+        )
+    print(
+        f"  Prontidão (.env): narração={'OK' if readiness.get('ready_for_narration') else 'PENDENTE'}, "
+        f"visuais={'OK' if readiness.get('ready_for_visuals') else 'PENDENTE'}, "
+        f"render={'OK' if readiness.get('ready_for_render') else 'PENDENTE'}, "
+        f"produção completa={'PRONTO' if readiness.get('ready_for_full_production') else 'INCOMPLETO'}"
+    )
+    if missing:
+        print(f"  Pendências no .env / ambiente: {', '.join(missing)}")
+    print(f"  Plano JSON: {res['plan_json']}")
+    print(f"  Plano Markdown: {res['plan_md']}")
+    print("Nenhum áudio, imagem ou vídeo foi produzido (dry-run).")
+
+
+def _print_produce_approved(pack, res: dict) -> None:
+    if res.get("preview_only"):
+        print(res.get("note") or "Prévia V14 concluída (até 3 cenas).")
+        print(f"  Ativos em: {res.get('assets_dir')}")
+        for item in (res.get("visuals") or {}).get("files", []):
+            tag = "reaproveitado" if item.get("reused") else "produzido"
+            print(f"    - {item['path']} ({tag})")
+        return
+    print(f"Produção concluída com aprovação (--approve): {pack.title}")
+    print(f"  Vídeo final: {res['video_file']}")
+    print(f"  Pacote de publicação: {res['publish_pack_file']}")
+    print(f"  Relatório de produção: {res['report_json']}")
+    shorts_list = (res.get("shorts") or {}).get("shorts") or []
+    if shorts_list:
+        print(f"  Shorts 9:16 ({len(shorts_list)}):")
+        for item in shorts_list:
+            print(f"    - {item['file']} ({item.get('measured_sec', '?')}s)")
+    print("Assista à abertura (0–30 s) e confira sincronia e legendas antes de publicar (V09).")
+
+
+def cmd_produce(args: argparse.Namespace) -> int:
+    """Executa produção completa ponta a ponta (dry-run por padrão; --approve renderiza)."""
+    pack = _load_pack_or_exit(args.pack)
+    errors = validate_pack(pack)
+    if errors:
+        _print_validation_errors(errors)
+        return 1
+    style = _style_or_exit(args)
+    root = _project_root()
+    extra_kwargs: dict[str, object] = {}
+    if default_registry is not _ORIG_DEFAULT_REGISTRY:
+        _env, config, _google_cfg, reg = _build_env_and_registry(root)
+        extra_kwargs["registry"] = reg
+        extra_kwargs["elevenlabs_config"] = config
+    try:
+        res = run_production(
+            pack,
+            args.out,
+            project_root=root,
+            style=style,
+            design_path=args.design,
+            provider_pref=args.provider,
+            approve=args.approve,
+            approve_motion_map=args.approve_motion_map,
+            motion_map_path=args.motion_map,
+            music_path=args.music,
+            character_ref=args.character_ref,
+            preview_only=args.preview_only,
+            max_video_clips=args.max_video_clips,
+            with_shorts=args.with_shorts,
+            force=args.force,
+            **extra_kwargs,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+    if res.get("blocked"):
+        print(res.get("error") or "Execução bloqueada: aprovação pendente (V09).", file=sys.stderr)
+        return 1
+    if not args.approve:
+        _print_produce_dry_run(pack, style, res, args)
+    else:
+        _print_produce_approved(pack, res)
+    return 0
+
+
+def _register_planning_parsers(sub) -> None:
     plan = sub.add_parser("plan", help="Plano completo em dry-run (sem chave).")
     plan.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
     plan.add_argument("--out", required=True, help="diretório de saída do plano")
@@ -979,19 +1182,10 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
     plan.set_defaults(func=cmd_plan)
 
-    generate = sub.add_parser("generate", help="Pipeline completo (exige --approve).")
-    generate.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
-    generate.add_argument("--out", required=True, help="diretório de saída")
-    generate.add_argument("--approve", action="store_true", help="aprovação humana (V09; V17 se acima do orçamento)")
-    generate.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
-    generate.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
-    generate.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
-    generate.set_defaults(func=cmd_generate)
-
     narrate = sub.add_parser("narrate", help="Narração cena a cena (dry-run por padrão; --approve sintetiza).")
     narrate.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
     narrate.add_argument("--out", required=True, help="diretório de saída dos áudios e planos")
-    narrate.add_argument("--provider", choices=["auto", "elevenlabs", "piper"], default="auto", help="provedor de narração")
+    narrate.add_argument("--provider", choices=["auto", "elevenlabs", "google-tts", "piper"], default="auto", help="provedor de narração")
     narrate.add_argument("--scene", type=int, default=None, help="só uma cena (1-based, para teste de voz antes de produzir tudo)")
     narrate.add_argument("--naming", choices=["muse", "legacy"], default="muse", help="padrão de nome dos arquivos de áudio")
     narrate.add_argument("--approve", action="store_true", help="aprovação humana: chama o provedor e produz os arquivos (V09; V17 acima do orçamento)")
@@ -1011,30 +1205,6 @@ def build_parser() -> argparse.ArgumentParser:
     slides.add_argument("--aspect", default="16:9", choices=["16:9", "9:16"], help="aspecto do vídeo (pad, sem corte)")
     slides.add_argument("--title", default="", help="título do vídeo (default: título do primeiro slide)")
     slides.set_defaults(func=cmd_slides)
-
-    cost_report = sub.add_parser("cost-report", help="Quanto gastou: resume o ledger de custos.")
-    cost_report.add_argument("--format", choices=["md", "json"], default="md", help="formato do relatório")
-    cost_report.add_argument("--currency", choices=["USD", "BRL"], default="USD", help="moeda dos totais")
-    cost_report.add_argument("--out", default=None, help="arquivo .md de saída (default: out/cost-report.md)")
-    cost_report.set_defaults(func=cmd_cost_report)
-
-    story_select = sub.add_parser("story-select", help="Etapa 0: compara uploads recentes por views/dia.")
-    story_select.add_argument("--table", required=True, help="tabela JSON com vídeos recentes do canal")
-    story_select.set_defaults(func=cmd_story_select)
-
-    audit = sub.add_parser("audit", help="Audita um prompt pack (V01–V17).")
-    audit.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
-    audit.set_defaults(func=cmd_audit)
-
-    check_providers = sub.add_parser("check-providers", help="Mostra disponibilidade dos provedores.")
-    check_providers.set_defaults(func=cmd_check_providers)
-
-    check_ffmpeg = sub.add_parser("check-ffmpeg", help="Verifica se o ffmpeg está instalado.")
-    check_ffmpeg.set_defaults(func=cmd_check_ffmpeg)
-
-    cost = sub.add_parser("cost-estimate", help="Estimativa de custo ElevenLabs do pack.")
-    cost.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
-    cost.set_defaults(func=cmd_cost_estimate)
 
     render_manifest = sub.add_parser("render-manifest", help="Emite o render-manifest.json (contrato do provedor Muse).")
     render_manifest.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
@@ -1060,6 +1230,93 @@ def build_parser() -> argparse.ArgumentParser:
     sfx_plan.add_argument("--sfx-dir", default=None, help="pasta local de SFX (default: assets/sfx do projeto)")
     sfx_plan.add_argument("--out", default=None, help="diretório de saída do plano")
     sfx_plan.set_defaults(func=cmd_sfx_plan)
+
+
+def _register_production_parsers(sub) -> None:
+    generate = sub.add_parser("generate", help="Pipeline completo (exige --approve).")
+    generate.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    generate.add_argument("--out", required=True, help="diretório de saída")
+    generate.add_argument("--approve", action="store_true", help="aprovação humana (V09; V17 se acima do orçamento)")
+    generate.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    generate.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    generate.add_argument("--aprendizado", default=None, help="aprendizado.md do canal (regras ativas)")
+    generate.set_defaults(func=cmd_generate)
+
+    gen_vis = sub.add_parser("generate-visuals", help="Visuais cena a cena via Imagen/Veo (dry-run por padrão; --approve sintetiza).")
+    gen_vis.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    gen_vis.add_argument("--out", required=True, help="diretório de saída dos visuais e planos")
+    gen_vis.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    gen_vis.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    gen_vis.add_argument("--preview-only", action="store_true", help="prévia de estilo em até 3 cenas (V14)")
+    gen_vis.add_argument("--max-video-clips", type=int, default=0, help="máximo de clipes Veo (0–2, V13)")
+    gen_vis.add_argument("--character-ref", default=None, help="imagem de referência do personagem (V19)")
+    gen_vis.add_argument("--force", action="store_true", help="regera arquivos existentes no diretório de saída")
+    gen_vis.add_argument("--approve", action="store_true", help="aprovação humana: chama o provedor e produz os ativos (V09)")
+    gen_vis.set_defaults(func=cmd_generate_visuals)
+
+    produce = sub.add_parser("produce", help="Produção completa ponta a ponta (dry-run por padrão; --approve renderiza).")
+    produce.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    produce.add_argument("--out", required=True, help="diretório de saída")
+    produce.add_argument("--style", default="documentary-illustrated", help="preset de estilo (ver config/styles.yaml)")
+    produce.add_argument("--design", default=None, help="design.md do canal (acima do preset)")
+    produce.add_argument("--provider", choices=["auto", "elevenlabs", "google-tts", "piper"], default="auto", help="provedor de narração")
+    produce.add_argument("--motion-map", default=None, help="motion-map.json existente (ex.: já aprovado)")
+    produce.add_argument("--approve-motion-map", action="store_true", help="aprova o motion map nesta execução (V09)")
+    produce.add_argument("--music", default=None, help="trilha musical original ou licenciada (V08)")
+    produce.add_argument("--character-ref", default=None, help="imagem de referência do personagem (V19)")
+    produce.add_argument("--preview-only", action="store_true", help="prévia de estilo em até 3 cenas (V14)")
+    produce.add_argument("--max-video-clips", type=int, default=0, help="máximo de clipes Veo (0–2, V13)")
+    produce.add_argument("--with-shorts", action="store_true", help="corta Shorts 9:16 ao final da produção")
+    produce.add_argument("--force", action="store_true", help="regera áudios e visuais já existentes")
+    produce.add_argument("--approve", action="store_true", help="aprovação humana: executa provedores e monta o vídeo (V09)")
+    produce.set_defaults(func=cmd_produce)
+
+    shorts = sub.add_parser("shorts", help="Vídeo longo vira Shorts verticais 9:16 (capítulos do pack viram cortes).")
+    shorts.add_argument("--video", required=True, help="vídeo longo renderizado (.mp4)")
+    shorts.add_argument("--pack", required=True, help="prompt pack aprovado (.json)")
+    shorts.add_argument("--srt", default=None, help="SRT da narração (para cortar no fim de frase)")
+    shorts.add_argument("--out", required=True, help="diretório de saída")
+    shorts.add_argument("--max-sec", type=int, default=60, help="duração máxima por Short (15–90, default: 60)")
+    shorts.add_argument("--approve", action="store_true", help="aprovação humana: executa o corte com ffmpeg (V09)")
+    shorts.set_defaults(func=cmd_shorts)
+
+    muse_render = sub.add_parser("muse-render", help="Valida os assets do manifest e monta o vídeo (exige --approve para montar).")
+    muse_render.add_argument("--manifest", required=True, help="render-manifest.json")
+    muse_render.add_argument("--assets-dir", required=True, help="pasta com os assets devolvidos pelo agente")
+    muse_render.add_argument("--out", default=None, help="diretório de saída do vídeo (default: out/render)")
+    muse_render.add_argument("--approve", action="store_true", help="aprovação humana: monta o vídeo (V09)")
+    muse_render.set_defaults(func=cmd_muse_render)
+
+
+def _register_utility_parsers(sub) -> None:
+    doctor = sub.add_parser("doctor", help="Diagnostica ambiente, .env, provedores e ferramentas externas.")
+    doctor.add_argument("--json", action="store_true", help="imprime o relatório em JSON")
+    doctor.add_argument("--strict", action="store_true", help="sai com código 1 se não estiver pronto para produção completa")
+    doctor.set_defaults(func=cmd_doctor)
+
+    check_providers = sub.add_parser("check-providers", help="Mostra disponibilidade dos provedores.")
+    check_providers.set_defaults(func=cmd_check_providers)
+
+    check_ffmpeg = sub.add_parser("check-ffmpeg", help="Verifica se o ffmpeg está instalado.")
+    check_ffmpeg.set_defaults(func=cmd_check_ffmpeg)
+
+    audit = sub.add_parser("audit", help="Audita um prompt pack (V01–V17).")
+    audit.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    audit.set_defaults(func=cmd_audit)
+
+    cost = sub.add_parser("cost-estimate", help="Estimativa de custo ElevenLabs do pack.")
+    cost.add_argument("--pack", required=True, help="prompt-pack.json v2.0/v2.1")
+    cost.set_defaults(func=cmd_cost_estimate)
+
+    cost_report = sub.add_parser("cost-report", help="Quanto gastou: resume o ledger de custos.")
+    cost_report.add_argument("--format", choices=["md", "json"], default="md", help="formato do relatório")
+    cost_report.add_argument("--currency", choices=["USD", "BRL"], default="USD", help="moeda dos totais")
+    cost_report.add_argument("--out", default=None, help="arquivo .md de saída (default: out/cost-report.md)")
+    cost_report.set_defaults(func=cmd_cost_report)
+
+    story_select = sub.add_parser("story-select", help="Etapa 0: compara uploads recentes por views/dia.")
+    story_select.add_argument("--table", required=True, help="tabela JSON com vídeos recentes do canal")
+    story_select.set_defaults(func=cmd_story_select)
 
     aprendizado = sub.add_parser("aprendizado", help="Caderno de aprendizado: listar, registrar, promover.")
     aprendizado.add_argument("--notebook", default=None, help="aprendizado.md do canal (default: ./aprendizado.md)")
@@ -1088,20 +1345,18 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--language", default="pt", help="idioma (default: pt)")
     transcribe.add_argument("--text-file", default=None, help="texto do roteiro (alinha o SRT por palavra)")
     transcribe.set_defaults(func=cmd_transcribe)
-    shorts = sub.add_parser("shorts", help="Vídeo longo vira Shorts verticais 9:16 (capítulos do pack viram cortes).")
-    shorts.add_argument("--video", required=True, help="vídeo longo renderizado (.mp4)")
-    shorts.add_argument("--pack", required=True, help="prompt pack aprovado (.json)")
-    shorts.add_argument("--srt", default=None, help="SRT da narração (para cortar no fim de frase)")
-    shorts.add_argument("--out", required=True, help="diretório de saída")
-    shorts.add_argument("--max-sec", type=int, default=60, help="duração máxima por Short (15–90, default: 60)")
-    shorts.add_argument("--approve", action="store_true", help="aprovação humana: executa o corte com ffmpeg (V09)")
-    shorts.set_defaults(func=cmd_shorts)
-    muse_render = sub.add_parser("muse-render", help="Valida os assets do manifest e monta o vídeo (exige --approve para montar).")
-    muse_render.add_argument("--manifest", required=True, help="render-manifest.json")
-    muse_render.add_argument("--assets-dir", required=True, help="pasta com os assets devolvidos pelo agente")
-    muse_render.add_argument("--out", default=None, help="diretório de saída do vídeo (default: out/render)")
-    muse_render.add_argument("--approve", action="store_true", help="aprovação humana: monta o vídeo (V09)")
-    muse_render.set_defaults(func=cmd_muse_render)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dark-video-generator",
+        description="Gerador de Vídeo Dark — Documentário Longo (dry-run por padrão).",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+    _register_planning_parsers(sub)
+    _register_production_parsers(sub)
+    _register_utility_parsers(sub)
     return parser
 
 
